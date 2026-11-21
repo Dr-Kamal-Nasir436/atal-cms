@@ -602,8 +602,12 @@ export const EditorProvider = ({
     Subscript,
     Slash.configure({
       suggestion: {
-        items: async ({ editor, query, signal }) => {
-          const items = await defaultSlashSuggestions({ editor, query, signal });
+        items: async ({ editor, query }) => {
+          const items = await defaultSlashSuggestions({
+            editor,
+            query,
+            signal: undefined as unknown as AbortSignal,
+          });
 
           if (!query) {
             return items;
