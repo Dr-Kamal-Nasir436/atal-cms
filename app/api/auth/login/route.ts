@@ -26,7 +26,6 @@ export async function POST(request: NextRequest) {
     if (process.env.NODE_ENV === "development") {
       console.log("Login request received:", {
         email: body.email,
-        passwordLength: body.password?.length,
       });
     }
 
@@ -124,11 +123,7 @@ export async function POST(request: NextRequest) {
 
     if (process.env.NODE_ENV === "development") {
       console.log("Password comparison details:", {
-        inputPasswordLength: password.length,
-        inputPasswordFirst10:
-          password.substring(0, 10) + (password.length > 10 ? "..." : ""),
-        storedHashFirst30: user.password.substring(0, 30) + "...",
-        storedHashLength: user.password.length,
+        storedHashLength: user.password?.length,
       });
     }
 
@@ -141,28 +136,6 @@ export async function POST(request: NextRequest) {
     if (!isMatch) {
       if (process.env.NODE_ENV === "development") {
         console.log("Password comparison failed");
-
-        // Debug: Try to hash input to see what it produces
-        const testHash = await bcrypt.hash(password, 10);
-        console.log(
-          "Test hash of input (first 30 chars):",
-          testHash.substring(0, 30) + "...",
-        );
-        console.log(
-          "Stored hash (first 30 chars):",
-          user.password.substring(0, 30) + "...",
-        );
-
-        // Check if stored hash is double-hashed (hash with 12 then 10)
-        const hash12 = await bcrypt.hash(password, 12);
-        const doubleHash = await bcrypt.hash(hash12, 10);
-        console.log(
-          "Double hash (12 then 10, first 30 chars):",
-          doubleHash.substring(0, 30) + "...",
-        );
-        const isDoubleHashed =
-          doubleHash.substring(0, 30) === user.password.substring(0, 30);
-        console.log("Is stored hash double-hashed?", isDoubleHashed);
       }
 
       return NextResponse.json(

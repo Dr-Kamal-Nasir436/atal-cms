@@ -75,17 +75,19 @@ async function main() {
       { $set: update },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
-    results.push({ role: u.role, email: u.email, password: u.password, name: u.name, id: String(doc._id) });
+    results.push({ role: u.role, email: u.email, name: u.name, id: String(doc._id) });
     console.log(`OK  ${u.role.padEnd(15)} ${u.email}`);
   }
 
-  console.log("\n--- Atal Clinic Users (all parts) ---");
-  console.log("Role             | Name                   | Email                          | Password");
+  console.log("\n--- Atal Clinic Users ---");
+  console.log("Role             | Name                   | Email                          | ID");
   console.log("-----------------|------------------------|--------------------------------|------------------");
   for (const r of results) {
-    console.log(`${r.role.padEnd(16)} | ${r.name.padEnd(22)} | ${r.email.padEnd(30)} | ${r.password}`);
+    console.log(`${r.role.padEnd(16)} | ${r.name.padEnd(22)} | ${r.email.padEnd(30)} | ${r.id}`);
   }
   console.log("-------------------------------------\n");
+  console.log("Passwords are set per the USERS array in this script.");
+  console.log("Change all passwords after first login in production.\n");
 
   await mongoose.disconnect();
   console.log("Done.");

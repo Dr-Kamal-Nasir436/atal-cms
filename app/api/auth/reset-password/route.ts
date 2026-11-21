@@ -1,12 +1,19 @@
 // app/api/auth/reset-password/route.ts
 import { NextRequest, NextResponse } from "next/server";
+import bcrypt from "bcryptjs";
 import dbConnect from "@/lib/dbConnect";
 import { User } from "@/lib/models/User";
 import { z } from "zod";
 
 const resetSchema = z.object({
   email: z.string().email("Invalid email address"),
-  newPassword: z.string().min(6, "Password must be at least 6 characters"),
+  newPassword: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    .regex(/[A-Z]/, "Password must contain at least one uppercase letter")
+    .regex(/[a-z]/, "Password must contain at least one lowercase letter")
+    .regex(/[0-9]/, "Password must contain at least one number")
+    .regex(/[^A-Za-z0-9]/, "Password must contain at least one special character"),
   confirmPassword: z.string(),
   adminKey: z.string().optional(), // For admin resets
 }).refine((data) => data.newPassword === data.confirmPassword, {
@@ -58,12 +65,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Check if new password is the same as current password
+    const isSameAsCurrent = await bcrypt.compare(newPassword, user.password);
+    if (isSameAsCurrent) {
+      return NextResponse.json(
+        { error: "New password must be different from current password" },
+        { status: 400 },
+      );
+    }
+
     // Update password
     user.password = newPassword;
     await user.save();
 
     console.log(`Password reset for ${email}`);
-    console.log(`New password hash: ${user.password.substring(0, 30)}...`);
 
     return NextResponse.json({
       message: "Password reset successfully",
