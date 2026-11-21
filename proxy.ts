@@ -2,13 +2,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
 
-// JWT_SECRET is required for security
-const JWT_SECRET = process.env.JWT_SECRET;
-if (!JWT_SECRET) {
-  throw new Error(
-    "JWT_SECRET environment variable is not set. Please set it in your .env file.",
-  );
-}
+// JWT_SECRET is accessed lazily via lib/env to avoid crashing at build time
+import { requireJwtSecret } from "@/lib/env";
 
 // Public routes that don't require authentication
 const publicRoutes = [
@@ -219,7 +214,7 @@ export async function proxy(request: NextRequest) {
 
   try {
     // Verify JWT token
-    const secret = new TextEncoder().encode(JWT_SECRET);
+    const secret = new TextEncoder().encode(requireJwtSecret());
     const { payload } = await jwtVerify(token, secret);
 
     const userId = payload.id as string;

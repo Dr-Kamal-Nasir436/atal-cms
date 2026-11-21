@@ -37,13 +37,10 @@ export interface UserSession {
   expires?: Date;
 }
 
-// JWT_SECRET is required for security
-const JWT_SECRET = process.env.JWT_SECRET;
-if (!JWT_SECRET) {
-  throw new Error(
-    "JWT_SECRET environment variable is not set. Please set it in your .env file.",
-  );
-}
+// JWT_SECRET is accessed lazily via lib/env to avoid crashing at build time
+// when the secret is not yet configured. requireJwtSecret() is called at
+// runtime inside verifyToken().
+import { requireJwtSecret } from "@/lib/env";
 
 // For server components - Get session from cookies
 export async function getServerSession(req?: any): Promise<UserSession | null> {
@@ -110,7 +107,7 @@ export async function verifyToken(token: string): Promise<JWTPayload | null> {
       return null;
     }
 
-    const secret = new TextEncoder().encode(JWT_SECRET);
+    const secret = new TextEncoder().encode(requireJwtSecret());
     const { payload } = await jwtVerify<JWTPayload>(token, secret);
 
     console.log("Token verified successfully for:", {

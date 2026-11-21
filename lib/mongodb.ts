@@ -1,6 +1,7 @@
 // lib/mongodb.ts
 import mongoose from "mongoose";
 import { MongoClient } from "mongodb";
+import { getMongoDbUri, requireMongoDbUri } from "@/lib/env";
 
 declare global {
   var mongoose: {
@@ -10,11 +11,7 @@ declare global {
   var mongoClient: MongoClient | null;
 }
 
-const MONGODB_URI = process.env.MONGODB_URI!;
-
-if (!MONGODB_URI) {
-  throw new Error("Please define MONGODB_URI environment variable");
-}
+let MONGODB_URI = getMongoDbUri();
 
 let cached = global.mongoose;
 let clientCached = global.mongoClient;
@@ -32,11 +29,12 @@ async function dbConnect() {
   }
 
   if (!cached.promise) {
+    const uri = requireMongoDbUri();
     const opts = {
       bufferCommands: false,
     };
 
-    cached.promise = mongoose.connect(MONGODB_URI, opts);
+    cached.promise = mongoose.connect(uri, opts);
   }
 
   try {
@@ -57,7 +55,8 @@ export async function getMongoClient(): Promise<MongoClient> {
     return mongoClientInstance;
   }
 
-  const client = new MongoClient(MONGODB_URI);
+  const uri = requireMongoDbUri();
+  const client = new MongoClient(uri);
   await client.connect();
   mongoClientInstance = client;
   return client;
