@@ -606,8 +606,7 @@ export const EditorProvider = ({
           const items = await defaultSlashSuggestions({
             editor,
             query,
-            signal: undefined as unknown as AbortSignal,
-          });
+          } as any);
 
           if (!query) {
             return items;
