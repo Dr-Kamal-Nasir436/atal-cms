@@ -293,7 +293,7 @@ export default function VerifyPaymentPage() {
               <AlertTitle>Cannot Verify Payment</AlertTitle>
               <AlertDescription>
                 {test.charges.due > 0
-                  ? `Payment is not complete. Amount due: ₹${test.charges.due}`
+                  ? `Payment is not complete. Amount due: AFN ${test.charges.due.toLocaleString("en-US")}`
                   : "Payment verification is not available for this test."}
               </AlertDescription>
             </Alert>
@@ -402,8 +402,9 @@ export default function VerifyPaymentPage() {
                       <Label htmlFor="confirmAmount" className="leading-none">
                         <div className="font-medium">Payment Amount</div>
                         <div className="text-sm text-muted-foreground mt-1">
-                          I confirm that the payment amount of ₹
-                          {test.charges.paid} has been received
+                          I confirm that the payment amount of AFN{" "}
+                          {test.charges.paid.toLocaleString("en-US")} has been
+                          received
                         </div>
                       </Label>
                     </div>
@@ -634,44 +635,41 @@ export default function VerifyPaymentPage() {
                 <div className="flex justify-between">
                   <span className="text-sm">Total Amount:</span>
                   <span className="font-medium">
-                    ₹{test.charges.totalAmount}
+                    AFN {test.charges.totalAmount.toLocaleString("en-US")}
                   </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-sm">Paid Amount:</span>
                   <span className="font-medium text-green-600">
-                    ₹{test.charges.paid}
+                    AFN {test.charges.paid.toLocaleString("en-US")}
                   </span>
                 </div>
                 {test.charges.due > 0 && (
                   <div className="flex justify-between">
                     <span className="text-sm">Due Amount:</span>
                     <span className="font-medium text-red-600">
-                      ₹{test.charges.due}
+                      AFN {test.charges.due.toLocaleString("en-US")}
                     </span>
                   </div>
                 )}
               </div>
-              if (test.charges.paymentMethod){" "}
-              {
+              {test.charges.paymentMethod && (
                 <div>
                   <p className="text-sm text-muted-foreground">
                     Payment Method
                   </p>
                   <p className="font-medium">{test.charges.paymentMethod}</p>
                 </div>
-              }
-              if (test.charges.transactionId){" "}
-              {
+              )}
+              {test.charges.transactionId && (
                 <div>
                   <p className="text-sm text-muted-foreground">
                     Transaction ID
                   </p>
                   <p className="font-medium">{test.charges.transactionId}</p>
                 </div>
-              }
-              if (test.charges.paymentDate){" "}
-              {
+              )}
+              {test.charges.paymentDate && (
                 <div>
                   <p className="text-sm text-muted-foreground">Payment Date</p>
                   <p className="font-medium">
@@ -681,16 +679,15 @@ export default function VerifyPaymentPage() {
                     )}
                   </p>
                 </div>
-              }
-              if (test.charges.collectedBy){" "}
-              {
+              )}
+              {test.charges.collectedBy && (
                 <div>
                   <p className="text-sm text-muted-foreground">Collected By</p>
                   <p className="font-medium">
                     {test.charges.collectedBy?.name}
                   </p>
                 </div>
-              }
+              )}
             </CardContent>
           </Card>
 

@@ -16,6 +16,7 @@ export interface ILabTestCharges {
   transactionId?: string;
   paymentDate?: Date;
   collectedBy?: mongoose.Types.ObjectId;
+  currency?: "AFN"; // billing currency for this test charge
 }
 
 export interface ILabTest extends mongoose.Document {
@@ -207,6 +208,7 @@ const labTestChargesSchema = new Schema<ILabTestCharges>({
   transactionId: { type: String, trim: true },
   paymentDate: { type: Date },
   collectedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    currency: { type: String, enum: ["AFN"], trim: true },
 });
 
 const specimenSchema = new Schema({

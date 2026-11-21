@@ -76,6 +76,8 @@ export async function POST(request: NextRequest) {
       passTskNo,
       registrationNo,
       dateOfBirth,
+      age,
+      sex,
       gender,
       address,
       emergencyContact,
@@ -84,13 +86,48 @@ export async function POST(request: NextRequest) {
       medicalHistory,
     } = body;
 
-    // Validation
-    if (!name || !dateOfBirth || !gender) {
+    const resolvedGender = String(gender || sex || "").toLowerCase();
+    const normalizedGender =
+      resolvedGender === "m" || resolvedGender === "male"
+        ? "male"
+        : resolvedGender === "f" || resolvedGender === "female"
+          ? "female"
+          : resolvedGender === "other"
+            ? "other"
+            : "";
+
+    // Accept either a date of birth or an age (the quick registration form
+    // only asks for name, phone, age and sex).
+    let resolvedDateOfBirth: Date | null = null;
+    if (dateOfBirth) {
+      resolvedDateOfBirth = new Date(dateOfBirth);
+    } else if (age !== undefined && age !== null && age !== "") {
+      const parsedAge = Number(age);
+      if (!Number.isInteger(parsedAge) || parsedAge < 0 || parsedAge > 130) {
+        return NextResponse.json(
+          { success: false, error: "Age must be a whole number between 0 and 130" },
+          { status: 400 },
+        );
+      }
+      resolvedDateOfBirth = new Date(new Date().getFullYear() - parsedAge, 0, 1);
+    }
+
+    if (!resolvedDateOfBirth || isNaN(resolvedDateOfBirth.getTime())) {
       return NextResponse.json(
         {
           success: false,
-          error:
-            "Missing required fields: name, dateOfBirth, and gender are required",
+          error: "A valid age or date of birth is required",
+        },
+        { status: 400 },
+      );
+    }
+
+    // Validation
+    if (!name || !normalizedGender) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Missing required fields: name and sex/gender are required",
         },
         { status: 400 },
       );
@@ -157,8 +194,8 @@ export async function POST(request: NextRequest) {
     const patientData: any = {
       patientId: generatedPatientId,
       name: name.trim(),
-      dateOfBirth: new Date(dateOfBirth),
-      gender,
+      dateOfBirth: resolvedDateOfBirth,
+      gender: normalizedGender,
       createdBy: new mongoose.Types.ObjectId(userId),
       active: true,
     };

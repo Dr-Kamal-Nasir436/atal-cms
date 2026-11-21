@@ -225,6 +225,11 @@ export default function ReportsPage() {
     toast.success("Report exported");
   };
 
+  const isPharmacist = user?.role === "pharmacist";
+  const visibleReportTypes = isPharmacist
+    ? REPORT_TYPES.filter((rt) => ["dashboard", "inventory"].includes(rt.value))
+    : REPORT_TYPES;
+
   if (user && !["admin", "pharmacist", "pharmacy_head"].includes(user.role)) {
     return (
       <div className="flex items-center justify-center h-64 text-muted-foreground">
@@ -252,7 +257,7 @@ export default function ReportsPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {REPORT_TYPES.map((rt) => (
+                {visibleReportTypes.map((rt) => (
                   <SelectItem key={rt.value} value={rt.value}>
                     {rt.label}
                   </SelectItem>
@@ -297,18 +302,20 @@ export default function ReportsPage() {
           No data available. Adjust filters and click Refresh.
         </div>
       ) : (
-        <ReportContent type={reportType} data={data} />
+        <ReportContent type={reportType} data={data} hideFinancial={isPharmacist} />
       )}
     </div>
   );
 }
 
-function ReportContent({ type, data }: { type: ReportType; data: any }) {
+function ReportContent({ type, data, hideFinancial = false }: { type: ReportType; data: any; hideFinancial?: boolean }) {
   if (type === "dashboard") {
     return (
       <div className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard title="Today Revenue" value={formatMoney(data.todayRevenue || 0)} icon={TrendingUp} />
+          {!hideFinancial && (
+            <StatCard title="Today Revenue" value={formatMoney(data.todayRevenue || 0)} icon={TrendingUp} />
+          )}
           <StatCard title="Today Transactions" value={String(data.todayTransactions || 0)} icon={ShoppingCart} />
           <StatCard title="Low Stock Items" value={String(data.lowStockItems || 0)} icon={Package} />
           <StatCard title="Pending Returns" value={String(data.pendingReturns || 0)} icon={RotateCcw} />
@@ -316,7 +323,9 @@ function ReportContent({ type, data }: { type: ReportType; data: any }) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <StatCard title="Expiring Soon" value={String(data.expiringSoonItems || 0)} />
           <StatCard title="Expired Items" value={String(data.expiredItems || 0)} />
-          <StatCard title="Total Stock Value" value={formatMoney(data.totalStockValue || 0)} />
+          {!hideFinancial && (
+            <StatCard title="Total Stock Value" value={formatMoney(data.totalStockValue || 0)} />
+          )}
         </div>
       </div>
     );
@@ -460,12 +469,16 @@ function ReportContent({ type, data }: { type: ReportType; data: any }) {
           <StatCard title="Total Items" value={String(s.totalItems || 0)} icon={Package} />
           <StatCard title="Total Quantity" value={String(s.totalQuantity || 0)} />
           <StatCard title="Total Available" value={String(s.totalAvailable || 0)} />
-          <StatCard title="Total Value" value={formatMoney(s.totalValue || 0)} />
+          {!hideFinancial && (
+            <StatCard title="Total Value" value={formatMoney(s.totalValue || 0)} />
+          )}
         </div>
         <InventoryTable title="Low Stock" rows={data.lowStock} cols={["Medicine", "Batch", "Available"]} render={(r: any) => [r.medicine?.name || r._id, r.batchNumber, r.availableQuantity]} />
         <InventoryTable title="Expiring Soon" rows={data.expiringSoon} cols={["Medicine", "Batch", "Expiry", "Qty"]} render={(r: any) => [r.medicine?.name || r._id, r.batchNumber, r.expiryDate ? new Date(r.expiryDate).toLocaleDateString() : "", r.availableQuantity]} />
         <InventoryTable title="Expired" rows={data.expired} cols={["Medicine", "Batch", "Expiry"]} render={(r: any) => [r.medicine?.name || r._id, r.batchNumber, r.expiryDate ? new Date(r.expiryDate).toLocaleDateString() : ""]} />
-        <InventoryTable title="Stock Value by Medicine" rows={data.stockValueByMedicine} cols={["Medicine", "Value", "Items"]} render={(r: any) => [r._id || "Unknown", formatMoney(r.totalValue), r.itemCount]} />
+        {!hideFinancial && (
+          <InventoryTable title="Stock Value by Medicine" rows={data.stockValueByMedicine} cols={["Medicine", "Value", "Items"]} render={(r: any) => [r._id || "Unknown", formatMoney(r.totalValue), r.itemCount]} />
+        )}
         <InventoryTable title="Slow Moving" rows={data.slowMoving} cols={["Medicine", "Batch", "Qty"]} render={(r: any) => [r.medicine?.name || r._id, r.batchNumber, r.quantity]} />
       </div>
     );

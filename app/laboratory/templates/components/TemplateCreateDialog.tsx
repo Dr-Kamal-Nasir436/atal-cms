@@ -88,6 +88,7 @@ interface FormData {
   preparationInstructions: string;
   turnaroundTime: number;
   basePrice: number;
+  currency: "AFN";
   parameters: Array<{
     parameterCode: string;
     parameterName: string;
@@ -124,9 +125,10 @@ export function TemplateCreateDialog({
     sampleVolume: "",
     fastingRequired: false,
     preparationInstructions: "",
-    turnaroundTime: 24,
-    basePrice: 0,
-    parameters: [],
+      turnaroundTime: 24,
+      basePrice: 0,
+      currency: "AFN",
+      parameters: [],
   });
 
   // Reset form when dialog opens
@@ -142,9 +144,10 @@ export function TemplateCreateDialog({
         sampleVolume: "",
         fastingRequired: false,
         preparationInstructions: "",
-        turnaroundTime: 24,
-        basePrice: 0,
-        parameters: [],
+      turnaroundTime: 24,
+      basePrice: 0,
+      currency: "AFN",
+      parameters: [],
       });
       setError(null);
       setSuccess(null);
@@ -256,6 +259,7 @@ export function TemplateCreateDialog({
         testCode: generatedCode,
         turnaroundTime: Number(formData.turnaroundTime),
         basePrice: Number(formData.basePrice),
+        currency: formData.currency,
         parameters: formData.parameters
           .filter((p) => p.parameterName.trim() || p.normalRange.trim())
           .map((p) => ({
@@ -526,7 +530,7 @@ export function TemplateCreateDialog({
             <CardContent>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="basePrice">Base Price (₹) *</Label>
+                  <Label htmlFor="basePrice">Base Price (AFN) *</Label>
                   <Input
                     id="basePrice"
                     type="number"

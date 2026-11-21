@@ -128,6 +128,21 @@ export async function PUT(
     if (body.basePrice !== undefined) updateData.basePrice = body.basePrice;
     if (body.active !== undefined) updateData.active = body.active;
     if (body.parameters !== undefined) updateData.parameters = body.parameters;
+    if (body.doctorCommentTemplate !== undefined)
+      updateData.doctorCommentTemplate = body.doctorCommentTemplate;
+    if (body.labTechnicianNoteTemplate !== undefined)
+      updateData.labTechnicianNoteTemplate = body.labTechnicianNoteTemplate;
+    if (body.resultType !== undefined) updateData.resultType = body.resultType;
+    if (body.unit !== undefined) updateData.unit = body.unit;
+    if (body.referenceRange !== undefined) updateData.referenceRange = body.referenceRange;
+    if (body.currency !== undefined) updateData.currency = body.currency;
+    if (body.turnaroundTimeAsListed !== undefined)
+      updateData.turnaroundTimeAsListed = body.turnaroundTimeAsListed;
+    if (body.isPanel !== undefined) updateData.isPanel = body.isPanel;
+    if (body.masterCatalogTestCode !== undefined)
+      updateData.masterCatalogTestCode = body.masterCatalogTestCode;
+    if (body.panelComponents !== undefined)
+      updateData.panelComponents = body.panelComponents;
 
     const updatedTemplate = await LabTestTemplate.findByIdAndUpdate(
       id,

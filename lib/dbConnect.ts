@@ -16,12 +16,49 @@ interface MongooseCache {
 
 declare global {
   var mongoose: MongooseCache;
+  var mongooseTransactionsPatched: boolean | undefined;
 }
 
 const cached: MongooseCache = global.mongoose || { conn: null, promise: null };
 
 if (!global.mongoose) {
   global.mongoose = { conn: null, promise: null };
+}
+
+// Some deployments (and the default local docker-compose database) run a
+// standalone mongod, which does not support multi-document transactions.
+// Mongoose throws "Transaction numbers are only allowed on a replica set
+// member or mongos" and every write path that opens a transaction fails.
+// Keep real transactions on replica sets, but degrade gracefully to
+// non-transactional writes on standalone servers so the application remains
+// usable in development and single-node deployments.
+function patchTransactionsForStandalone() {
+  if (global.mongooseTransactionsPatched) return;
+
+  const originalStartSession = mongoose.startSession.bind(mongoose);
+
+  (mongoose as any).startSession = async function (...args: any[]) {
+    const session = await (originalStartSession as any)(...args);
+    let supportsTransactions = true;
+
+    try {
+      const hello = await mongoose.connection.db?.admin().command({ hello: 1 });
+      supportsTransactions = Boolean(hello?.setName || hello?.msg === "isdbgrid");
+    } catch {
+      supportsTransactions = false;
+    }
+
+    if (!supportsTransactions) {
+      (session as any).startTransaction = () => session;
+      (session as any).commitTransaction = async () => undefined;
+      (session as any).abortTransaction = async () => undefined;
+      (session as any).inTransaction = () => false;
+    }
+
+    return session;
+  };
+
+  global.mongooseTransactionsPatched = true;
 }
 
 async function dbConnect(): Promise<typeof mongoose> {
@@ -42,6 +79,7 @@ async function dbConnect(): Promise<typeof mongoose> {
     };
 
     cached.promise = mongoose.connect(MONGODB_URI!, opts).then((mongoose) => {
+      patchTransactionsForStandalone();
       console.log("Database connected successfully");
       return mongoose;
     });

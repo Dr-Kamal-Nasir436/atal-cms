@@ -6,6 +6,7 @@ import { MedicineStock } from "@/lib/models/MedicineStock";
 import { StockMovement } from "@/lib/models/StockMovement";
 import { getTokenPayload } from "@/lib/auth/jwt";
 import { z } from "zod";
+import mongoose from "mongoose";
 
 const updateMedicineSchema = z.object({
   name: z.string().min(1).optional(),
@@ -143,10 +144,16 @@ export async function PUT(
     }
 
     const updateData: any = { ...validation.data };
-    // Coerce empty strings to null so Mongoose does not attempt an ObjectId cast.
-    if (updateData.genericMedicine === "") updateData.genericMedicine = null;
-    if (updateData.dosageForm === "") updateData.dosageForm = null;
-    if (updateData.baseUnit === "") updateData.baseUnit = null;
+    // Only accept real ObjectId references or clear the field. Dropdown codes
+    // such as "TAB" must never be cast into ObjectId fields.
+    for (const field of ["genericMedicine", "dosageForm", "baseUnit"] as const) {
+      if (field in updateData) {
+        updateData[field] =
+          updateData[field] && mongoose.Types.ObjectId.isValid(updateData[field])
+            ? updateData[field]
+            : null;
+      }
+    }
 
     const medicine = await Medicine.findByIdAndUpdate(
       id,

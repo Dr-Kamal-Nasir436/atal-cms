@@ -1,7 +1,11 @@
 // app/api/pharmacy/stock-movements/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
+import { Medicine } from "@/lib/models/Medicine";
 import { StockMovement } from "@/lib/models/StockMovement";
+import { MedicineStock } from "@/lib/models/MedicineStock";
+import { Supplier } from "@/lib/models/Supplier";
+import { User } from "@/lib/models/User";
 import { getTokenPayload } from "@/lib/auth/jwt";
 
 export async function GET(req: NextRequest) {

@@ -236,6 +236,21 @@ appointmentSchema.index({ date: 1, status: 1 });
 appointmentSchema.index({ status: 1, startTime: 1 });
 appointmentSchema.index({ doctor: 1, date: 1, autoNumber: 1 });
 
+// Database-level protection against exact double bookings. Overlapping slots
+// are still validated in the API; this index blocks two active appointments
+// for the same doctor at the exact same start time.
+appointmentSchema.index(
+  { doctor: 1, startTime: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      status: {
+        $in: ["scheduled", "confirmed", "checked-in", "in-progress", "completed"],
+      },
+    },
+  },
+);
+
 // Pre-save hooks
 appointmentSchema.pre("validate", async function (next) {
   try {
@@ -557,20 +572,30 @@ appointmentSchema.statics.getAvailableSlots = async function (
 
     // Generate slots based on auto-number sequence
     let slotNumber = appointmentCount + 1;
-    
-    while (slots.length < limit) {
+    let guard = 0;
+
+    while (slots.length < limit && guard < limit * 10) {
+      guard++;
       const slotEndTime = new Date(currentTime);
       slotEndTime.setMinutes(slotEndTime.getMinutes() + duration);
 
-      slots.push({
-        startTime: new Date(currentTime),
-        endTime: slotEndTime,
-        formattedTime: `${currentTime.getHours().toString().padStart(2, '0')}:${currentTime.getMinutes().toString().padStart(2, '0')} - ${slotEndTime.getHours().toString().padStart(2, '0')}:${slotEndTime.getMinutes().toString().padStart(2, '0')}`,
-        autoNumber: slotNumber.toString().padStart(3, '0'),
-      });
-      
-      slotNumber++;
-      
+      const isAvailable = await this.checkAvailability(
+        doctorId,
+        currentTime,
+        duration,
+      );
+
+      if (isAvailable) {
+        slots.push({
+          startTime: new Date(currentTime),
+          endTime: slotEndTime,
+          formattedTime: `${currentTime.getHours().toString().padStart(2, '0')}:${currentTime.getMinutes().toString().padStart(2, '0')} - ${slotEndTime.getHours().toString().padStart(2, '0')}:${slotEndTime.getMinutes().toString().padStart(2, '0')}`,
+          autoNumber: slotNumber.toString().padStart(3, '0'),
+        });
+
+        slotNumber++;
+      }
+
       // Move to next 20-minute interval
       currentTime.setMinutes(currentTime.getMinutes() + 20);
     }

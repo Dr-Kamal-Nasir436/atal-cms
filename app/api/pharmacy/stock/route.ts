@@ -2,7 +2,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import { MedicineStock } from "@/lib/models/MedicineStock";
+import { Medicine } from "@/lib/models/Medicine";
+import { Supplier } from "@/lib/models/Supplier";
+import { User } from "@/lib/models/User";
 import { getTokenPayload } from "@/lib/auth/jwt";
+
+void Supplier;
+void User;
 
 export async function GET(request: NextRequest) {
   try {
@@ -26,11 +32,20 @@ export async function GET(request: NextRequest) {
     let query: any = {};
     if (search) {
       const searchRegex = new RegExp(search, "i");
+      const matchingMedicines = await Medicine.find({
+        $or: [
+          { name: searchRegex },
+          { genericName: searchRegex },
+          { medicineId: searchRegex },
+        ],
+      })
+        .select("_id")
+        .limit(200)
+        .lean();
+
       query.$or = [
         { batchNumber: searchRegex },
-        { "medicine.name": searchRegex },
-        { "medicine.genericName": searchRegex },
-        { "medicine.medicineId": searchRegex },
+        { medicine: { $in: matchingMedicines.map((m) => m._id) } },
       ];
     }
 

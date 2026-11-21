@@ -2671,7 +2671,7 @@ export default function CreateDirectTestPage() {
                                     variant="secondary"
                                     className="text-xs"
                                   >
-                                    ₹{test.price}
+                                    AFN {test.price.toLocaleString("en-US")}
                                   </Badge>
                                 </div>
                               </div>
@@ -2728,7 +2728,7 @@ export default function CreateDirectTestPage() {
                           </div>
                           <div className="flex items-center gap-3">
                             <Badge variant="secondary" className="text-xs">
-                              ₹{test.price}
+                              AFN {test.price.toLocaleString("en-US")}
                             </Badge>
                             <Button
                               type="button"

@@ -1,9 +1,15 @@
 // app/api/pharmacy/stock/[id]/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
+import { Medicine } from "@/lib/models/Medicine";
 import { MedicineStock } from "@/lib/models/MedicineStock";
 import { StockMovement } from "@/lib/models/StockMovement";
+import { Supplier } from "@/lib/models/Supplier";
+import { User } from "@/lib/models/User";
 import { getTokenPayload } from "@/lib/auth/jwt";
+
+void Supplier;
+void User;
 import mongoose from "mongoose";
 
 export async function GET(

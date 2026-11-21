@@ -32,7 +32,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   CalendarIcon,
   Clock,
@@ -47,8 +46,6 @@ import {
   Loader2,
   Calendar,
   Phone,
-  MapPin,
-  Activity,
   RefreshCw,
   Hash,
   CheckCircle,
@@ -89,10 +86,9 @@ const patientSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters"),
   phone: z
     .string()
-    .optional()
-    .or(z.literal(""))
+    .min(1, "Phone number is required")
     .refine(
-      (value) => !value || value.replace(/\D/g, "").length >= 10,
+      (value) => value.replace(/\D/g, "").length >= 10,
       "Phone number must be at least 10 digits",
     ),
   guardian: z.string().optional().or(z.literal("")),
@@ -101,7 +97,7 @@ const patientSchema = z.object({
     .int("Age must be a whole number")
     .min(0, "Age must be 0 or greater")
     .max(130, "Age must be 130 or less"),
-  gender: z.enum(["male", "female", "other"]),
+  gender: z.enum(["male", "female"]),
 });
 
 const appointmentSchema = z.object({
@@ -211,6 +207,11 @@ export default function NewAppointmentPage() {
     format(new Date(), "yyyy-MM-dd"),
   );
   const [duration] = useState<number>(20);
+  const [appointmentTime, setAppointmentTime] = useState<string>("");
+  const [availableSlots, setAvailableSlots] = useState<
+    Array<{ startTime: string; endTime: string; formattedTime: string }>
+  >([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
   const [appointmentType, setAppointmentType] =
     useState<string>("consultation");
   const [priority, setPriority] = useState<string>("medium");
@@ -314,6 +315,43 @@ export default function NewAppointmentPage() {
       setActiveSection("details");
     }
   }, [selectedPatient, selectedDoctor]);
+
+  // Load bookable time slots whenever doctor/date changes
+  useEffect(() => {
+    const loadSlots = async () => {
+      if (!selectedDoctor || !appointmentDate) {
+        setAvailableSlots([]);
+        return;
+      }
+      try {
+        setLoadingSlots(true);
+        const params = new URLSearchParams({
+          doctorId: selectedDoctor,
+          date: appointmentDate,
+          duration: String(duration),
+          limit: "30",
+        });
+        const response = await fetch(
+          `/api/appointments/available-slots?${params.toString()}`,
+          {
+            headers: {
+              "Content-Type": "application/json",
+              ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+            },
+          },
+        );
+        const data = await response.json();
+        setAvailableSlots(data.success ? data.data || [] : []);
+      } catch (error) {
+        console.error("Error loading appointment slots:", error);
+        setAvailableSlots([]);
+      } finally {
+        setLoadingSlots(false);
+      }
+    };
+
+    loadSlots();
+  }, [selectedDoctor, appointmentDate, duration, accessToken]);
 
   // Update estimated time based on selected doctor and patient
   const updateEstimatedTime = () => {
@@ -605,19 +643,23 @@ export default function NewAppointmentPage() {
 
       // Calculate appointment time
       const now = new Date();
-      const appointmentDateTime = new Date(appointmentDate);
+      let appointmentDateTime: Date;
 
-      // Set appointment time - start at 9:00 AM or current time if later
-      appointmentDateTime.setHours(9, 0, 0, 0);
-      if (isToday(new Date(appointmentDate))) {
-        const currentHour = now.getHours();
-        if (currentHour >= 9) {
-          // Use current time rounded to next 20-minute interval
-          const minutes = now.getMinutes();
-          const remainder = minutes % 20;
-          const roundedMinutes =
-            remainder > 0 ? minutes + (20 - remainder) : minutes;
-          appointmentDateTime.setHours(now.getHours(), roundedMinutes, 0, 0);
+      if (appointmentTime) {
+        appointmentDateTime = new Date(`${appointmentDate}T${appointmentTime}`);
+      } else {
+        appointmentDateTime = new Date(appointmentDate);
+        // Fallback: start at 9:00 AM or the next 20-minute slot today.
+        appointmentDateTime.setHours(9, 0, 0, 0);
+        if (isToday(new Date(appointmentDate))) {
+          const currentHour = now.getHours();
+          if (currentHour >= 9) {
+            const minutes = now.getMinutes();
+            const remainder = minutes % 20;
+            const roundedMinutes =
+              remainder > 0 ? minutes + (20 - remainder) : minutes;
+            appointmentDateTime.setHours(now.getHours(), roundedMinutes, 0, 0);
+          }
         }
       }
 
@@ -708,6 +750,7 @@ export default function NewAppointmentPage() {
   const handleDoctorSelect = (doctorId: string) => {
     console.log("Doctor selected:", doctorId);
     setSelectedDoctor(doctorId);
+    setAppointmentTime("");
     const doctor = doctors.find((d) => d._id === doctorId);
     if (doctor?.consultationFee !== undefined) {
       setConsultationFee(String(doctor.consultationFee));
@@ -750,6 +793,7 @@ export default function NewAppointmentPage() {
     }
 
     setAppointmentDate(date);
+    setAppointmentTime("");
     setAutoNumber("");
   };
 
@@ -1251,330 +1295,97 @@ export default function NewAppointmentPage() {
                                 </DialogDescription>
                               </DialogHeader>
 
-                              <Tabs defaultValue="basic" className="w-full">
-                                <TabsList className="grid w-full grid-cols-2 mb-4">
-                                  <TabsTrigger value="basic" className="gap-2">
-                                    <User className="h-4 w-4" />
-                                    Basic Information
-                                  </TabsTrigger>
-                                  <TabsTrigger
-                                    value="medical"
-                                    className="gap-2"
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                  <Label htmlFor="name">Patient Name *</Label>
+                                  <Input
+                                    id="name"
+                                    placeholder="Full name"
+                                    value={newPatientForm.name}
+                                    onChange={(e) =>
+                                      setNewPatientForm((prev) => ({
+                                        ...prev,
+                                        name: e.target.value,
+                                      }))
+                                    }
+                                    required
+                                    className={formErrors.name ? "border-destructive" : ""}
+                                  />
+                                  {formErrors.name && (
+                                    <p className="text-sm text-destructive">{formErrors.name}</p>
+                                  )}
+                                </div>
+
+                                <div className="space-y-2">
+                                  <Label htmlFor="phone">Phone Number *</Label>
+                                  <Input
+                                    id="phone"
+                                    type="tel"
+                                    inputMode="numeric"
+                                    placeholder="e.g. 0700123456"
+                                    value={newPatientForm.phone}
+                                    onChange={(e) =>
+                                      setNewPatientForm((prev) => ({
+                                        ...prev,
+                                        phone: e.target.value,
+                                      }))
+                                    }
+                                    required
+                                    className={formErrors.phone ? "border-destructive" : ""}
+                                  />
+                                  {formErrors.phone && (
+                                    <p className="text-sm text-destructive">{formErrors.phone}</p>
+                                  )}
+                                </div>
+
+                                <div className="space-y-2">
+                                  <Label htmlFor="age">Age *</Label>
+                                  <Input
+                                    id="age"
+                                    type="number"
+                                    min={0}
+                                    max={130}
+                                    inputMode="numeric"
+                                    placeholder="30"
+                                    value={newPatientForm.age}
+                                    onChange={(e) =>
+                                      setNewPatientForm((prev) => ({
+                                        ...prev,
+                                        age: e.target.value,
+                                      }))
+                                    }
+                                    required
+                                    className={formErrors.age ? "border-destructive" : ""}
+                                  />
+                                  {formErrors.age && (
+                                    <p className="text-sm text-destructive">{formErrors.age}</p>
+                                  )}
+                                </div>
+
+                                <div className="space-y-2">
+                                  <Label htmlFor="gender">Sex *</Label>
+                                  <Select
+                                    value={newPatientForm.gender}
+                                    onValueChange={(value: "male" | "female" | "other") =>
+                                      setNewPatientForm((prev) => ({
+                                        ...prev,
+                                        gender: value,
+                                      }))
+                                    }
                                   >
-                                    <Activity className="h-4 w-4" />
-                                    Medical Information
-                                  </TabsTrigger>
-                                </TabsList>
-
-                                <TabsContent
-                                  value="basic"
-                                  className="space-y-4"
-                                >
-                                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div className="space-y-2">
-                                      <Label htmlFor="name">Full Name *</Label>
-                                      <Input
-                                        id="name"
-                                        placeholder="John Doe"
-                                        value={newPatientForm.name}
-                                        onChange={(e) =>
-                                          setNewPatientForm((prev) => ({
-                                            ...prev,
-                                            name: e.target.value,
-                                          }))
-                                        }
-                                        required
-                                        className={
-                                          formErrors.name
-                                            ? "border-destructive"
-                                            : ""
-                                        }
-                                      />
-                                      {formErrors.name && (
-                                        <p className="text-sm text-destructive">
-                                          {formErrors.name}
-                                        </p>
-                                      )}
-                                    </div>
-
-                                    <div className="space-y-2">
-                                      <Label htmlFor="phone">
-                                        Phone Number
-                                      </Label>
-                                      <Input
-                                        id="phone"
-                                        placeholder="+1 (555) 123-4567"
-                                        value={newPatientForm.phone}
-                                        onChange={(e) =>
-                                          setNewPatientForm((prev) => ({
-                                            ...prev,
-                                            phone: e.target.value,
-                                          }))
-                                        }
-                                        className={
-                                          formErrors.phone
-                                            ? "border-destructive"
-                                            : ""
-                                        }
-                                      />
-                                      {formErrors.phone && (
-                                        <p className="text-sm text-destructive">
-                                          {formErrors.phone}
-                                        </p>
-                                      )}
-                                    </div>
-
-                                    <div className="space-y-2">
-                                      <Label htmlFor="guardian">
-                                        Guardian
-                                      </Label>
-                                      <Input
-                                        id="guardian"
-                                        type="text"
-                                        placeholder="Enter guardian name"
-                                        value={newPatientForm.guardian}
-                                        onChange={(e) =>
-                                          setNewPatientForm((prev) => ({
-                                            ...prev,
-                                            guardian: e.target.value,
-                                          }))
-                                        }
-                                        className={
-                                          formErrors.guardian
-                                            ? "border-destructive"
-                                            : ""
-                                        }
-                                      />
-                                      {formErrors.guardian && (
-                                        <p className="text-sm text-destructive">
-                                          {formErrors.guardian}
-                                        </p>
-                                      )}
-                                    </div>
-
-                                    <div className="space-y-2">
-                                      <Label htmlFor="age">Age *</Label>
-                                      <Input
-                                        id="age"
-                                        type="number"
-                                        min={0}
-                                        max={130}
-                                        inputMode="numeric"
-                                        placeholder="30"
-                                        value={newPatientForm.age}
-                                        onChange={(e) =>
-                                          setNewPatientForm((prev) => ({
-                                            ...prev,
-                                            age: e.target.value,
-                                          }))
-                                        }
-                                        required
-                                        className={
-                                          formErrors.age
-                                            ? "border-destructive"
-                                            : ""
-                                        }
-                                      />
-                                      {formErrors.age && (
-                                        <p className="text-sm text-destructive">
-                                          {formErrors.age}
-                                        </p>
-                                      )}
-                                    </div>
-
-                                    <div className="space-y-2">
-                                      <Label htmlFor="gender">Gender *</Label>
-                                      <Select
-                                        value={newPatientForm.gender}
-                                        onValueChange={(
-                                          value: "male" | "female" | "other",
-                                        ) =>
-                                          setNewPatientForm((prev) => ({
-                                            ...prev,
-                                            gender: value,
-                                          }))
-                                        }
-                                      >
-                                        <SelectTrigger>
-                                          <SelectValue placeholder="Select gender" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                          <SelectItem value="male">
-                                            Male
-                                          </SelectItem>
-                                          <SelectItem value="female">
-                                            Female
-                                          </SelectItem>
-                                          <SelectItem value="other">
-                                            Other
-                                          </SelectItem>
-                                        </SelectContent>
-                                      </Select>
-                                      {formErrors.gender && (
-                                        <p className="text-sm text-destructive">
-                                          {formErrors.gender}
-                                        </p>
-                                      )}
-                                    </div>
-
-                                    <div className="space-y-2">
-                                      <Label htmlFor="bloodGroup">
-                                        Blood Group
-                                      </Label>
-                                      <Select
-                                        value={newPatientForm.bloodGroup}
-                                        onValueChange={(value) =>
-                                          setNewPatientForm((prev) => ({
-                                            ...prev,
-                                            bloodGroup: value,
-                                          }))
-                                        }
-                                      >
-                                        <SelectTrigger>
-                                          <SelectValue placeholder="Select blood group" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                          {[
-                                            "A+",
-                                            "A-",
-                                            "B+",
-                                            "B-",
-                                            "AB+",
-                                            "AB-",
-                                            "O+",
-                                            "O-",
-                                            "unknown",
-                                          ].map((group) => (
-                                            <SelectItem
-                                              key={group}
-                                              value={group}
-                                            >
-                                              {group}
-                                            </SelectItem>
-                                          ))}
-                                        </SelectContent>
-                                      </Select>
-                                    </div>
-
-                                    <div className="space-y-2">
-                                      <Label htmlFor="derivedDateOfBirth">
-                                        Date of Birth
-                                      </Label>
-                                      <Input
-                                        id="derivedDateOfBirth"
-                                        value={deriveDateOfBirthFromAge(
-                                          Number(newPatientForm.age || 0),
-                                        )}
-                                        readOnly
-                                        disabled
-                                      />
-                                      <p className="text-xs text-muted-foreground">
-                                        Auto-calculated from age for patient
-                                        records.
-                                      </p>
-                                    </div>
-                                  </div>
-
-                                  <div className="space-y-2">
-                                    <Label
-                                      htmlFor="address"
-                                      className="flex items-center gap-2"
-                                    >
-                                      <MapPin className="h-4 w-4" />
-                                      Address
-                                    </Label>
-                                    <Textarea
-                                      id="address"
-                                      placeholder="123 Main Street, City, State, ZIP Code"
-                                      value={newPatientForm.address}
-                                      onChange={(e) =>
-                                        setNewPatientForm((prev) => ({
-                                          ...prev,
-                                          address: e.target.value,
-                                        }))
-                                      }
-                                      rows={2}
-                                    />
-                                  </div>
-
-                                  <div className="space-y-2">
-                                    <Label
-                                      htmlFor="emergencyContact"
-                                      className="flex items-center gap-2"
-                                    >
-                                      <Phone className="h-4 w-4" />
-                                      Emergency Contact
-                                    </Label>
-                                    <Input
-                                      id="emergencyContact"
-                                      placeholder="Emergency contact name and phone number"
-                                      value={newPatientForm.emergencyContact}
-                                      onChange={(e) =>
-                                        setNewPatientForm((prev) => ({
-                                          ...prev,
-                                          emergencyContact: e.target.value,
-                                        }))
-                                      }
-                                    />
-                                  </div>
-                                </TabsContent>
-
-                                <TabsContent
-                                  value="medical"
-                                  className="space-y-4"
-                                >
-                                  <div className="space-y-2">
-                                    <Label
-                                      htmlFor="allergies"
-                                      className="flex items-center gap-2"
-                                    >
-                                      <AlertCircle className="h-4 w-4" />
-                                      Allergies
-                                    </Label>
-                                    <Textarea
-                                      id="allergies"
-                                      placeholder="List any allergies (e.g., Penicillin, Peanuts, Latex, etc.)"
-                                      value={newPatientForm.allergies}
-                                      onChange={(e) =>
-                                        setNewPatientForm((prev) => ({
-                                          ...prev,
-                                          allergies: e.target.value,
-                                        }))
-                                      }
-                                      rows={3}
-                                    />
-                                    <p className="text-sm text-muted-foreground">
-                                      Separate multiple allergies with commas
-                                    </p>
-                                  </div>
-
-                                  <div className="space-y-2">
-                                    <Label
-                                      htmlFor="medicalHistory"
-                                      className="flex items-center gap-2"
-                                    >
-                                      <Activity className="h-4 w-4" />
-                                      Medical History
-                                    </Label>
-                                    <Textarea
-                                      id="medicalHistory"
-                                      placeholder="Previous medical conditions, surgeries, chronic illnesses, medications, etc."
-                                      value={newPatientForm.medicalHistory}
-                                      onChange={(e) =>
-                                        setNewPatientForm((prev) => ({
-                                          ...prev,
-                                          medicalHistory: e.target.value,
-                                        }))
-                                      }
-                                      rows={4}
-                                    />
-                                    <p className="text-sm text-muted-foreground">
-                                      Include any relevant medical history for
-                                      better care
-                                    </p>
-                                  </div>
-                                </TabsContent>
-                              </Tabs>
+                                    <SelectTrigger>
+                                      <SelectValue placeholder="Select sex" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="male">Male</SelectItem>
+                                      <SelectItem value="female">Female</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                  {formErrors.gender && (
+                                    <p className="text-sm text-destructive">{formErrors.gender}</p>
+                                  )}
+                                </div>
+                              </div>
 
                               <DialogFooter className="gap-2">
                                 <Button
@@ -1590,7 +1401,8 @@ export default function NewAppointmentPage() {
                                   onClick={createNewPatient}
                                   disabled={
                                     creatingPatient ||
-                                    !newPatientForm.name.trim()
+                                    !newPatientForm.name.trim() ||
+                                    !newPatientForm.phone.trim()
                                   }
                                   className="gap-2"
                                 >
@@ -1944,6 +1756,36 @@ export default function NewAppointmentPage() {
                             </div>
                           </div>
                         </div>
+                        <Label htmlFor="time" className="font-semibold">
+                          Available Time
+                        </Label>
+                        <Select
+                          value={appointmentTime || "auto"}
+                          onValueChange={(value) =>
+                            setAppointmentTime(value === "auto" ? "" : value)
+                          }
+                        >
+                          <SelectTrigger id="time">
+                            <SelectValue
+                              placeholder={
+                                loadingSlots ? "Loading slots..." : "Select time"
+                              }
+                            />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="auto">
+                              Auto-assign next available time
+                            </SelectItem>
+                            {availableSlots.map((slot) => (
+                              <SelectItem
+                                key={slot.startTime}
+                                value={format(new Date(slot.startTime), "HH:mm")}
+                              >
+                                {slot.formattedTime}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </div>
                     </div>
 

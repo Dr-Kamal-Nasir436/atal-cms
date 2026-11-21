@@ -4,6 +4,11 @@ import dbConnect from "@/lib/dbConnect";
 import { Medicine } from "@/lib/models/Medicine";
 import { getTokenPayload } from "@/lib/auth/jwt";
 import { z } from "zod";
+import mongoose from "mongoose";
+
+function isObjectId(value?: string | null) {
+  return value && mongoose.Types.ObjectId.isValid(value) ? value : undefined;
+}
 
 const medicineSchema = z.object({
   name: z.string().min(1),
@@ -153,10 +158,11 @@ export async function POST(req: NextRequest) {
 
     const medicine = await Medicine.create({
       ...validation.data,
-      // Coerce empty strings to undefined so Mongoose does not attempt an ObjectId cast.
-      genericMedicine: validation.data.genericMedicine || undefined,
-      dosageForm: validation.data.dosageForm || undefined,
-      baseUnit: validation.data.baseUnit || undefined,
+      // Only accept real ObjectId references; dropdown codes such as "TAB"
+      // must not be cast into reference fields.
+      genericMedicine: isObjectId(validation.data.genericMedicine),
+      dosageForm: isObjectId(validation.data.dosageForm),
+      baseUnit: isObjectId(validation.data.baseUnit),
     });
     return NextResponse.json({ success: true, data: medicine }, { status: 201 });
   } catch (error: any) {

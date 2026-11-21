@@ -22,13 +22,18 @@ export async function GET(req: NextRequest) {
 
   if (
     !payload ||
-    !(
-      payload.role === "admin" ||
-      payload.role === "pharmacist" ||
-      payload.role === "pharmacy_head"
-    )
+    !["admin", "pharmacy_head"].includes(payload.role)
   ) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          payload?.role === "pharmacist"
+            ? "Forbidden. Cashier reconciliation is restricted for pharmacists."
+            : "Unauthorized",
+      },
+      { status: payload?.role === "pharmacist" ? 403 : 401 },
+    );
   }
 
   try {
@@ -89,13 +94,18 @@ export async function POST(req: NextRequest) {
 
   if (
     !payload ||
-    !(
-      payload.role === "admin" ||
-      payload.role === "pharmacist" ||
-      payload.role === "pharmacy_head"
-    )
+    !["admin", "pharmacy_head"].includes(payload.role)
   ) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          payload?.role === "pharmacist"
+            ? "Forbidden. Cashier reconciliation is restricted for pharmacists."
+            : "Unauthorized",
+      },
+      { status: payload?.role === "pharmacist" ? 403 : 401 },
+    );
   }
 
   try {

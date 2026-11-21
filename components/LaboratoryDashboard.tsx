@@ -178,7 +178,7 @@ export function LaboratoryDashboard() {
                   {!test.paymentVerified && test.charges.due > 0 && (
                     <div className="flex items-center gap-1 text-sm text-red-600">
                       <DollarSign className="h-4 w-4" />
-                      <span>Due: ₹{test.charges.due}</span>
+                      <span>Due: AFN {test.charges.due.toLocaleString("en-US")}</span>
                     </div>
                   )}
                   <Button size="sm" variant="outline">

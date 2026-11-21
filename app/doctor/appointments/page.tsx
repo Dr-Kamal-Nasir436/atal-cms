@@ -156,14 +156,20 @@ export default function DoctorAppointmentsPage() {
             return false;
           break;
         case "week":
-          const weekAgo = new Date(today);
-          weekAgo.setDate(today.getDate() - 7);
-          if (appointmentDate < weekAgo) return false;
+          const weekStart = new Date(today);
+          weekStart.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+          weekStart.setHours(0, 0, 0, 0);
+          if (appointmentDate < weekStart) return false;
           break;
         case "month":
-          const monthAgo = new Date(today);
-          monthAgo.setMonth(today.getMonth() - 1);
-          if (appointmentDate < monthAgo) return false;
+          const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
+          if (appointmentDate < monthStart) return false;
+          break;
+        case "past":
+          if (appointmentDate >= new Date(today.getFullYear(), today.getMonth(), today.getDate())) return false;
+          break;
+        case "future":
+          if (appointmentDate < new Date(today.getFullYear(), today.getMonth(), today.getDate())) return false;
           break;
       }
     }
@@ -261,6 +267,27 @@ export default function DoctorAppointmentsPage() {
     }
   };
 
+  const updateStatus = async (appointmentId: string, status: string) => {
+    try {
+      const response = await fetch(`/api/appointments/${appointmentId}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({ action: "status", status }),
+      });
+      const data = await response.json();
+      if (data.success) {
+        fetchAppointments();
+      } else {
+        alert(data.error || "Failed to update appointment");
+      }
+    } catch (error) {
+      console.error("Error updating appointment status:", error);
+    }
+  };
+
   const formatDateTime = (dateString: string) => {
     try {
       return format(parseISO(dateString), "MMM d, yyyy h:mm a");
@@ -321,9 +348,10 @@ export default function DoctorAppointmentsPage() {
                   <SelectItem value="all">All Status</SelectItem>
                   <SelectItem value="scheduled">Scheduled</SelectItem>
                   <SelectItem value="confirmed">Confirmed</SelectItem>
-                  <SelectItem value="checked-in">Checked In</SelectItem>
-                  <SelectItem value="in-progress">In Progress</SelectItem>
+                  <SelectItem value="checked-in">Waiting</SelectItem>
+                  <SelectItem value="in-progress">In Consultation</SelectItem>
                   <SelectItem value="completed">Completed</SelectItem>
+                  <SelectItem value="no-show">No Show</SelectItem>
                   <SelectItem value="cancelled">Cancelled</SelectItem>
                 </SelectContent>
               </Select>
@@ -443,6 +471,48 @@ export default function DoctorAppointmentsPage() {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-2">
+                          {["scheduled", "confirmed"].includes(
+                            appointment.status,
+                          ) && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                updateStatus(appointment._id, "in-progress")
+                              }
+                            >
+                              <Clock className="h-4 w-4 mr-1" />
+                              Start
+                            </Button>
+                          )}
+                          {["checked-in", "in-progress"].includes(
+                            appointment.status,
+                          ) && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                updateStatus(appointment._id, "completed")
+                              }
+                            >
+                              <CheckCircle className="h-4 w-4 mr-1" />
+                              Complete
+                            </Button>
+                          )}
+                          {["scheduled", "confirmed", "checked-in"].includes(
+                            appointment.status,
+                          ) && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                updateStatus(appointment._id, "no-show")
+                              }
+                            >
+                              <XCircle className="h-4 w-4 mr-1" />
+                              No Show
+                            </Button>
+                          )}
                           <Button
                             size="sm"
                             variant="outline"

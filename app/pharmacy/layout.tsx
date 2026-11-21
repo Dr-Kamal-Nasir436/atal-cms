@@ -124,6 +124,18 @@ export default function PharmacyLayout({
   const canAccessWarehouse =
     user?.role === "admin" || user?.role === "pharmacy_head";
 
+  // Pharmacists get operational tools only; financial/cashier modules are
+  // reserved for the Pharmacy Head and administrators.
+  const visibleNavGroups = pharmacyNavGroups
+    .map((group) => ({
+      ...group,
+      links: group.links.filter((link) => {
+        if (user?.role !== "pharmacist") return true;
+        return !["/pharmacy/cashier", "/pharmacy/reports"].includes(link.href);
+      }),
+    }))
+    .filter((group) => group.links.length > 0);
+
   useEffect(() => {
     initialize();
   }, [initialize]);
@@ -193,7 +205,7 @@ export default function PharmacyLayout({
 
             <SidebarContent>
               {/* Pharmacy Navigation (grouped) */}
-              {pharmacyNavGroups.map((group) => (
+              {visibleNavGroups.map((group) => (
                 <SidebarGroup key={group.label}>
                   <SidebarGroupLabel className="group-data-[collapsible=icon]:hidden">
                     {group.label}
@@ -339,7 +351,7 @@ export default function PharmacyLayout({
 
                 <div className="flex-1 overflow-y-auto py-4">
                   {/* Pharmacy Navigation - Mobile (grouped) */}
-                  {pharmacyNavGroups.map((group) => (
+                  {visibleNavGroups.map((group) => (
                     <div key={group.label} className="px-4 mb-4">
                       <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2 px-2">
                         {group.label}

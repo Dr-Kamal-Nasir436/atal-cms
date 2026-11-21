@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/select";
 import Link from "next/link";
 import { useAuthStore } from "@/store/useAuthStore";
+import { toast } from "sonner";
 import LabTestPDFGenerator from "@/components/laboratory/LabTestPDFGenerator";
 import {
   ArrowLeft,
@@ -81,6 +82,7 @@ interface LabTest {
   };
   category?: string;
   finalized?: boolean;
+  verificationStatus?: "pending" | "preliminary" | "verified" | "rejected";
 }
 
 // Safe access functions
@@ -138,6 +140,7 @@ export default function TestDetailPage() {
   const [editParameters, setEditParameters] = useState<EditableParameter[]>([]);
   const [editInterpretation, setEditInterpretation] = useState("");
   const [savingResults, setSavingResults] = useState(false);
+  const [verifyingResults, setVerifyingResults] = useState(false);
   const [templateParameters, setTemplateParameters] = useState<
     Array<{
       parameterName?: string;
@@ -450,6 +453,47 @@ export default function TestDetailPage() {
     }
   };
 
+  const handleVerifyResults = async (verify: boolean) => {
+    if (!test) return;
+
+    try {
+      setVerifyingResults(true);
+      const response = await fetch(
+        `/api/laboratory/tests/${test._id}/verify-results`,
+        {
+          method: "PUT",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ verify }),
+        },
+      );
+
+      if (response.status === 401) {
+        router.push("/login");
+        return;
+      }
+
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || "Failed to verify test results");
+      }
+
+      setTest(data.data);
+      toast.success(
+        verify
+          ? "Test results verified successfully"
+          : "Result verification removed",
+      );
+    } catch (err: any) {
+      console.error("Error verifying test results:", err);
+      toast.error(err.message || "Failed to verify test results");
+    } finally {
+      setVerifyingResults(false);
+    }
+  };
+
   // Use safe access functions
   const doctorInfo = safeDoctor(test?.doctor);
   const patientInfo = safePatient(test?.patient);
@@ -461,6 +505,15 @@ export default function TestDetailPage() {
     test?.status !== "cancelled";
 
   const canPrintTest = test?.collectionStatus === "collected";
+  const canVerifyResults =
+    !!test?.results?.parameters?.length &&
+    test?.verificationStatus !== "verified" &&
+    !test?.finalized &&
+    test?.status !== "cancelled";
+  const canUnverifyResults =
+    !!test?.results?.parameters?.length &&
+    test?.verificationStatus === "verified" &&
+    !test?.finalized;
   const resultsLocked = !!test?.finalized;
   const visibleResults =
     test?.results?.parameters?.filter((param) => {
@@ -776,20 +829,20 @@ export default function TestDetailPage() {
                       <div>
                         <p className="text-xs text-muted-foreground">Total</p>
                         <p className="font-medium text-sm">
-                          ₹{chargesInfo.totalAmount}
+                          AFN {chargesInfo.totalAmount.toLocaleString("en-US")}
                         </p>
                       </div>
                       <div>
                         <p className="text-xs text-muted-foreground">Paid</p>
                         <p className="font-medium text-sm text-green-600">
-                          ₹{chargesInfo.paid}
+                          AFN {chargesInfo.paid.toLocaleString("en-US")}
                         </p>
                       </div>
                       {chargesInfo.due > 0 && (
                         <div>
                           <p className="text-xs text-muted-foreground">Due</p>
                           <p className="font-medium text-sm text-red-600">
-                            ₹{chargesInfo.due}
+                            AFN {chargesInfo.due.toLocaleString("en-US")}
                           </p>
                         </div>
                       )}
@@ -963,20 +1016,20 @@ export default function TestDetailPage() {
               <div>
                 <p className="text-xs text-muted-foreground">Total Amount</p>
                 <p className="font-medium text-sm">
-                  ₹{chargesInfo.totalAmount}
+                  AFN {chargesInfo.totalAmount.toLocaleString("en-US")}
                 </p>
               </div>
               <div>
                 <p className="text-xs text-muted-foreground">Paid Amount</p>
                 <p className="font-medium text-sm text-green-600">
-                  ₹{chargesInfo.paid}
+                  AFN {chargesInfo.paid.toLocaleString("en-US")}
                 </p>
               </div>
               {chargesInfo.due > 0 && (
                 <div className="col-span-2">
                   <p className="text-xs text-muted-foreground">Due Amount</p>
                   <p className="font-medium text-sm text-red-600">
-                    ₹{chargesInfo.due}
+                    AFN {chargesInfo.due.toLocaleString("en-US")}
                   </p>
                 </div>
               )}
@@ -1248,6 +1301,32 @@ export default function TestDetailPage() {
                   )}
                 </div>
               )}
+              {test.results?.verifiedAt && (
+                <div className="text-sm text-muted-foreground">
+                  Verified on{" "}
+                  {new Date(test.results.verifiedAt).toLocaleString()}
+                  {test.results.verifiedBy && (
+                    <> by {test.results.verifiedBy.name}</>
+                  )}
+                </div>
+              )}
+              {test.verificationStatus && test.verificationStatus !== "pending" && (
+                <div className="mt-2">
+                  <Badge
+                    variant={
+                      test.verificationStatus === "verified"
+                        ? "default"
+                        : test.verificationStatus === "rejected"
+                          ? "destructive"
+                          : "outline"
+                    }
+                  >
+                    {test.verificationStatus.charAt(0).toUpperCase() +
+                      test.verificationStatus.slice(1)}
+                      Results
+                  </Badge>
+                </div>
+              )}
             </div>
           ) : (
             <div className="text-center py-8 text-muted-foreground">
@@ -1282,6 +1361,50 @@ export default function TestDetailPage() {
                 buttonSize="default"
                 buttonLabel="Print Report"
               />
+            )}
+
+            {canVerifyResults && (
+              <Button
+                variant="outline"
+                size="default"
+                onClick={() => handleVerifyResults(true)}
+                disabled={verifyingResults}
+                className="w-full sm:w-auto"
+              >
+                {verifyingResults ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Verifying...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle className="h-4 w-4 mr-2" />
+                    Verify Results
+                  </>
+                )}
+              </Button>
+            )}
+
+            {canUnverifyResults && (
+              <Button
+                variant="outline"
+                size="default"
+                onClick={() => handleVerifyResults(false)}
+                disabled={verifyingResults}
+                className="w-full sm:w-auto text-destructive"
+              >
+                {verifyingResults ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Unverifying...
+                  </>
+                ) : (
+                  <>
+                    <AlertTriangle className="h-4 w-4 mr-2" />
+                    Unverify Results
+                  </>
+                )}
+              </Button>
             )}
 
             <Button variant="outline" asChild className="w-full sm:w-auto">

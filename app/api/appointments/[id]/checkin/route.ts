@@ -45,13 +45,13 @@ export async function POST(
     const userId = payload.id as string;
     const userRole = payload.role as string;
 
-    // Only admin and receptionist can check in patients
-    if (!["admin", "receptionist"].includes(userRole)) {
+    // Admin, receptionist and the assigned doctor can check in patients
+    if (!["admin", "receptionist", "doctor"].includes(userRole)) {
       return NextResponse.json(
         {
           success: false,
           error:
-            "Forbidden. Only receptionists and admins can check in patients.",
+            "Forbidden. Only receptionists, admins and the assigned doctor can check in patients.",
         },
         { status: 403 },
       );
@@ -70,6 +70,23 @@ export async function POST(
         { success: false, error: "Appointment not found" },
         { status: 404 },
       );
+    }
+
+    if (userRole === "doctor") {
+      const assignedDoctorId =
+        typeof (appointment.doctor as any)?._id !== "undefined"
+          ? (appointment.doctor as any)._id.toString()
+          : appointment.doctor?.toString();
+
+      if (assignedDoctorId !== userId) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "Forbidden. Only the assigned doctor can check in this patient.",
+          },
+          { status: 403 },
+        );
+      }
     }
 
     // Check if appointment can be checked in

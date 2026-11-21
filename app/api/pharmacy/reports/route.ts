@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
     if (endDate) dateFilter.$lte = new Date(endDate);
 
     // Pharmacists cannot access financial reports
-    if (isPharmacist && ["sales", "profitability", "purchases", "cashier"].includes(reportType)) {
+    if (isPharmacist && ["sales", "profitability", "purchases", "cashier", "returns"].includes(reportType)) {
       return NextResponse.json(
         { success: false, error: "Forbidden. Pharmacists cannot access financial reports." },
         { status: 403 },
@@ -96,17 +96,23 @@ export async function GET(req: NextRequest) {
           SalesReturn.countDocuments({ refundStatus: "pending" }),
         ]);
 
+        const dashboardData: any = {
+          todayTransactions: todayTransactions,
+          lowStockItems: lowStockCount,
+          expiringSoonItems: expiringSoonCount,
+          expiredItems: expiredCount,
+          pendingReturns,
+        };
+
+        // Financial aggregates are not exposed to pharmacists.
+        if (!isPharmacist) {
+          dashboardData.todayRevenue = todaySales[0]?.total || 0;
+          dashboardData.totalStockValue = totalStockValue[0]?.total || 0;
+        }
+
         return NextResponse.json({
           success: true,
-          data: {
-            todayRevenue: todaySales[0]?.total || 0,
-            todayTransactions: todayTransactions,
-            lowStockItems: lowStockCount,
-            expiringSoonItems: expiringSoonCount,
-            expiredItems: expiredCount,
-            totalStockValue: totalStockValue[0]?.total || 0,
-            pendingReturns,
-          },
+          data: dashboardData,
         });
       }
 
@@ -342,22 +348,30 @@ export async function GET(req: NextRequest) {
           ]),
         ]);
 
+        const inventorySummary: any = stockSummary[0] || {
+          totalItems: 0,
+          totalQuantity: 0,
+          totalAvailable: 0,
+        };
+
+        const inventoryData: any = {
+          summary: inventorySummary,
+          lowStock,
+          expiringSoon,
+          expired,
+          slowMoving,
+        };
+
+        // Stock valuation is financial information and is hidden from pharmacists.
+        if (!isPharmacist) {
+          inventorySummary.totalValue = inventorySummary.totalValue || 0;
+          inventorySummary.avgValue = inventorySummary.avgValue || 0;
+          inventoryData.stockValueByMedicine = stockValueByMedicine;
+        }
+
         return NextResponse.json({
           success: true,
-          data: {
-            summary: stockSummary[0] || {
-              totalItems: 0,
-              totalQuantity: 0,
-              totalAvailable: 0,
-              totalValue: 0,
-              avgValue: 0,
-            },
-            lowStock,
-            expiringSoon,
-            expired,
-            stockValueByMedicine,
-            slowMoving,
-          },
+          data: inventoryData,
         });
       }
 

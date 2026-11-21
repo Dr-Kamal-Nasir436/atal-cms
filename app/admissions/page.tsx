@@ -190,7 +190,7 @@ function AdmissionForm({ onSuccess, onCancel }: { onSuccess?: () => void; onCanc
 
   const loadDoctors = async () => {
     try {
-      const response = await fetch("/api/users?role=doctor&limit=100", {
+      const response = await fetch("/api/doctors?active=true&limit=100", {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
       if (response.ok) {

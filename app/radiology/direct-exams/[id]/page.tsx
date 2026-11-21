@@ -544,12 +544,10 @@ export default function DirectExamDetailPage() {
   const canPrint = exam?.finalized && exam?.readyForPrint;
 
   const formatPrice = (price: number) => {
-    return new Intl.NumberFormat("en-IN", {
-      style: "currency",
-      currency: "INR",
+    return `AFN ${price.toLocaleString("en-US", {
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
-    }).format(price);
+    })}`;
   };
 
   // Findings management functions

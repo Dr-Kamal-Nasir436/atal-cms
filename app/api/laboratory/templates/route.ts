@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
     const search = searchParams.get("search");
 
     // Build query
-    const query: any = {};
+    const query: any = { tenantId: "default" };
 
     if (category) {
       query.category = category;
@@ -104,6 +104,7 @@ export async function POST(request: NextRequest) {
       preparationInstructions,
       turnaroundTime,
       basePrice,
+      currency = "AFN",
       active = true,
       parameters,
     } = body;
@@ -150,6 +151,7 @@ export async function POST(request: NextRequest) {
       preparationInstructions,
       turnaroundTime,
       basePrice,
+      currency,
       active,
       parameters: parameters || [],
       createdBy: new mongoose.Types.ObjectId(auth.userId),

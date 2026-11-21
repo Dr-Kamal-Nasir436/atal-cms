@@ -135,7 +135,7 @@ export default function PharmacyDashboard() {
     }
   };
 
-  const isPharmacist = user.role === "pharmacist";
+  const isPharmacist = user?.role === "pharmacist";
 
   const statCards = [
     ...(!isPharmacist ? [{

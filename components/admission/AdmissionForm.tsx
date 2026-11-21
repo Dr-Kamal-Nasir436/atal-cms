@@ -100,7 +100,11 @@ export function AdmissionForm({ onSuccess }: { onSuccess?: () => void }) {
 
   const loadDoctors = async () => {
     try {
-      const response = await fetch("/api/users?role=doctor");
+      const response = await fetch("/api/doctors?active=true", {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
       if (response.ok) {
         const data = await response.json();
         setDoctors(data.data || []);

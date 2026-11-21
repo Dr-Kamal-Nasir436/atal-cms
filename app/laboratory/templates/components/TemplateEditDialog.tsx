@@ -47,8 +47,16 @@ interface LabTestTemplate {
   fastingRequired: boolean;
   preparationInstructions?: string;
   turnaroundTime: number;
+  turnaroundTimeAsListed?: string;
   basePrice: number;
+  currency: "AFN" | null;
   active: boolean;
+  isPanel: boolean;
+  resultType: string;
+  unit?: string;
+  referenceRange?: string;
+  doctorCommentTemplate?: string;
+  labTechnicianNoteTemplate?: string;
   parameters: Array<{
     parameterCode: string;
     parameterName: string;
@@ -124,7 +132,12 @@ interface FormData {
   fastingRequired: boolean;
   preparationInstructions: string;
   turnaroundTime: number;
+  turnaroundTimeAsListed: string;
   basePrice: number;
+  currency: "AFN" | "";
+  resultType: string;
+  doctorCommentTemplate: string;
+  labTechnicianNoteTemplate: string;
   parameters: Array<{
     parameterCode: string;
     parameterName: string;
@@ -156,7 +169,12 @@ export function TemplateEditDialog({
     fastingRequired: false,
     preparationInstructions: "",
     turnaroundTime: 24,
+    turnaroundTimeAsListed: "",
     basePrice: 0,
+    currency: "",
+    resultType: "configure_per_test",
+    doctorCommentTemplate: "",
+    labTechnicianNoteTemplate: "",
     parameters: [],
   });
 
@@ -173,7 +191,12 @@ export function TemplateEditDialog({
         fastingRequired: template.fastingRequired,
         preparationInstructions: template.preparationInstructions || "",
         turnaroundTime: template.turnaroundTime,
+        turnaroundTimeAsListed: template.turnaroundTimeAsListed || "",
         basePrice: template.basePrice,
+        currency: template.currency || "",
+        resultType: template.resultType || "configure_per_test",
+        doctorCommentTemplate: template.doctorCommentTemplate || "",
+        labTechnicianNoteTemplate: template.labTechnicianNoteTemplate || "",
         parameters: (template.parameters || []).map((p) => ({
           parameterCode: p.parameterCode || "",
           parameterName: p.parameterName || "",
@@ -295,6 +318,8 @@ export function TemplateEditDialog({
         ...formData,
         turnaroundTime: Number(formData.turnaroundTime),
         basePrice: Number(formData.basePrice),
+        currency: formData.currency || null,
+        resultType: formData.resultType || "configure_per_test",
         parameters: formData.parameters
           .filter((p) => p.parameterName.trim() || p.normalRange.trim())
           .map((p) => ({
@@ -542,6 +567,86 @@ export function TemplateEditDialog({
             </CardContent>
           </Card>
 
+          {/* Clinical Guidance & Result Handling */}
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">
+                Clinical Guidance &amp; Result Handling
+              </CardTitle>
+              <CardDescription>
+                Doctor comments and laboratory technician notes are shown
+                separately and are guidance templates, not patient-specific
+                diagnoses.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="doctorCommentTemplate">
+                  Doctor Comment Template
+                </Label>
+                <Textarea
+                  id="doctorCommentTemplate"
+                  value={formData.doctorCommentTemplate}
+                  onChange={(e) =>
+                    handleInputChange(
+                      "doctorCommentTemplate",
+                      e.target.value,
+                    )
+                  }
+                  placeholder="Guidance shown to the referring doctor..."
+                  className="resize-none"
+                  rows={3}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="labTechnicianNoteTemplate">
+                  Laboratory Technician Note Template
+                </Label>
+                <Textarea
+                  id="labTechnicianNoteTemplate"
+                  value={formData.labTechnicianNoteTemplate}
+                  onChange={(e) =>
+                    handleInputChange(
+                      "labTechnicianNoteTemplate",
+                      e.target.value,
+                    )
+                  }
+                  placeholder="Guidance shown to the laboratory technician..."
+                  className="resize-none"
+                  rows={3}
+                />
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="resultType">Result Type</Label>
+                  <Select
+                    value={formData.resultType}
+                    onValueChange={(value) =>
+                      handleInputChange("resultType", value)
+                    }
+                  >
+                    <SelectItem value="configure_per_test">Configure per test</SelectItem>
+                    <SelectItem value="numeric">Numeric</SelectItem>
+                    <SelectItem value="qualitative">Qualitative</SelectItem>
+                    <SelectItem value="positive_negative">Positive / Negative</SelectItem>
+                    <SelectItem value="microscopic">Microscopic</SelectItem>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="turnaroundTimeAsListed">Turnaround (as listed)</Label>
+                  <Input
+                    id="turnaroundTimeAsListed"
+                    value={formData.turnaroundTimeAsListed}
+                    onChange={(e) =>
+                      handleInputChange("turnaroundTimeAsListed", e.target.value)
+                    }
+                    placeholder="e.g. 4 days"
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
           {/* Pricing & TAT */}
           <Card>
             <CardHeader className="pb-3">
@@ -552,7 +657,7 @@ export function TemplateEditDialog({
             <CardContent>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label htmlFor="basePrice">Base Price (₹) *</Label>
+                  <Label htmlFor="basePrice">Base Price *</Label>
                   <Input
                     id="basePrice"
                     type="number"
@@ -563,6 +668,23 @@ export function TemplateEditDialog({
                     placeholder="0"
                     min="0"
                   />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="currency">Billing Currency</Label>
+                  <Select
+                    value={formData.currency}
+                    onValueChange={(value) =>
+                      handleInputChange("currency", value)
+                    }
+                  >
+                    <SelectItem value="">Unconfirmed (none)</SelectItem>
+                    <SelectItem value="AFN">AFN (Afghani)</SelectItem>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Billing currency is AFN only. Set AFN explicitly before
+                    billing.
+                  </p>
                 </div>
 
                 <div className="space-y-2">

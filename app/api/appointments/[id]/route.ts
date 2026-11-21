@@ -20,6 +20,303 @@ async function verifyToken(token: string) {
   }
 }
 
+const MANAGE_ROLES = ["admin", "receptionist", "doctor", "pharmacist"];
+
+function isDoctorOwner(appointment: any, userId: string) {
+  const doctorId =
+    typeof appointment?.doctor === "object"
+      ? appointment.doctor?._id?.toString()
+      : appointment?.doctor?.toString();
+  return doctorId === userId;
+}
+
+function canManageAppointment(appointment: any, userId: string, role: string) {
+  if (!role || !MANAGE_ROLES.includes(role)) return false;
+  if (role === "doctor") return isDoctorOwner(appointment, userId);
+  return true;
+}
+
+function normalizeStatus(status: string) {
+  const map: Record<string, string> = {
+    waiting: "checked-in",
+    "in-consultation": "in-progress",
+    in_consultation: "in-progress",
+    "in consultation": "in-progress",
+    noshow: "no-show",
+    "no show": "no-show",
+  };
+  return map[status.toLowerCase()] || status;
+}
+
+const VALID_STATUSES = [
+  "scheduled",
+  "confirmed",
+  "checked-in",
+  "in-progress",
+  "completed",
+  "cancelled",
+  "no-show",
+  "rescheduled",
+];
+
+// PATCH: update appointment details, cancel, reschedule or change status
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    await dbConnect();
+
+    const authHeader = request.headers.get("authorization");
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return NextResponse.json(
+        { success: false, error: "Unauthorized. No token provided." },
+        { status: 401 },
+      );
+    }
+
+    const payload = await verifyToken(authHeader.split(" ")[1]);
+    if (!payload) {
+      return NextResponse.json(
+        { success: false, error: "Invalid or expired token." },
+        { status: 401 },
+      );
+    }
+
+    const userId = payload.id as string;
+    const userRole = payload.role as string;
+    const { id } = await params;
+
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid appointment id" },
+        { status: 400 },
+      );
+    }
+
+    const appointment = await Appointment.findById(id);
+    if (!appointment) {
+      return NextResponse.json(
+        { success: false, error: "Appointment not found" },
+        { status: 404 },
+      );
+    }
+
+    if (!canManageAppointment(appointment, userId, userRole)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Forbidden. You don't have permission to update this appointment.",
+        },
+        { status: 403 },
+      );
+    }
+
+    const body = await request.json().catch(() => ({}));
+    const action = body.action as string | undefined;
+
+    if (action === "cancel" || request.method === "DELETE") {
+      if (appointment.status === "completed") {
+        return NextResponse.json(
+          { success: false, error: "Completed appointments cannot be cancelled" },
+          { status: 400 },
+        );
+      }
+      appointment.status = "cancelled";
+      appointment.cancelledReason =
+        typeof body.reason === "string" ? body.reason.trim() : "";
+      appointment.cancelledAt = new Date();
+      appointment.cancelledBy = new mongoose.Types.ObjectId(userId);
+      appointment.updatedBy = new mongoose.Types.ObjectId(userId);
+      await appointment.save();
+
+      return NextResponse.json({
+        success: true,
+        data: appointment,
+        message: "Appointment cancelled successfully",
+      });
+    }
+
+    if (action === "reschedule") {
+      const newStartTime = body.newStartTime ? new Date(body.newStartTime) : null;
+      if (!newStartTime || isNaN(newStartTime.getTime())) {
+        return NextResponse.json(
+          { success: false, error: "A valid newStartTime is required" },
+          { status: 400 },
+        );
+      }
+
+      if (newStartTime < new Date()) {
+        return NextResponse.json(
+          { success: false, error: "Appointment time cannot be in the past" },
+          { status: 400 },
+        );
+      }
+
+      const duration = Number(body.duration) > 0
+        ? Math.min(Math.max(Number(body.duration), 5), 480)
+        : appointment.duration;
+
+      const newEndTime = new Date(newStartTime.getTime() + duration * 60000);
+      const doctorId = appointment.doctor.toString();
+
+      const isAvailable = await Appointment.checkAvailability(
+        doctorId,
+        newStartTime,
+        duration,
+        id,
+      );
+
+      if (!isAvailable) {
+        return NextResponse.json(
+          { success: false, error: "Doctor is not available at this time" },
+          { status: 409 },
+        );
+      }
+
+      appointment.startTime = newStartTime;
+      appointment.endTime = newEndTime;
+      appointment.duration = duration;
+      const day = new Date(newStartTime);
+      day.setHours(0, 0, 0, 0);
+      appointment.date = day;
+      appointment.status = "scheduled";
+      appointment.rescheduledFrom =
+        appointment.rescheduledFrom || appointment._id;
+      appointment.cancelledReason = undefined;
+      appointment.cancelledAt = undefined;
+      appointment.cancelledBy = undefined;
+      appointment.updatedBy = new mongoose.Types.ObjectId(userId);
+      await appointment.save();
+
+      return NextResponse.json({
+        success: true,
+        data: appointment,
+        message: "Appointment rescheduled successfully",
+      });
+    }
+
+    if (action === "status" || body.status) {
+      const status = normalizeStatus(String(action === "status" ? body.status : body.status));
+      if (!VALID_STATUSES.includes(status)) {
+        return NextResponse.json(
+          { success: false, error: `Invalid appointment status: ${status}` },
+          { status: 400 },
+        );
+      }
+
+      if (status === "cancelled") {
+        appointment.cancelledReason =
+          typeof body.reason === "string" ? body.reason.trim() : undefined;
+        appointment.cancelledAt = new Date();
+        appointment.cancelledBy = new mongoose.Types.ObjectId(userId);
+      }
+
+      if (status === "checked-in" && !appointment.checkInTime) {
+        appointment.checkInTime = new Date();
+      }
+      if (status === "completed" && !appointment.checkOutTime) {
+        appointment.checkOutTime = new Date();
+      }
+
+      appointment.status = status as typeof appointment.status;
+      appointment.updatedBy = new mongoose.Types.ObjectId(userId);
+      await appointment.save();
+
+      return NextResponse.json({
+        success: true,
+        data: appointment,
+        message: "Appointment status updated successfully",
+      });
+    }
+
+    // Generic edit of editable appointment fields
+    const editableFields = [
+      "appointmentType",
+      "reason",
+      "symptoms",
+      "priority",
+      "notes",
+      "consultationFee",
+      "duration",
+    ] as const;
+
+    let changed = false;
+    for (const field of editableFields) {
+      if (body[field] !== undefined) {
+        (appointment as any)[field] = body[field];
+        changed = true;
+      }
+    }
+
+    if (body.startTime) {
+      const start = new Date(body.startTime);
+      if (isNaN(start.getTime())) {
+        return NextResponse.json(
+          { success: false, error: "Invalid startTime" },
+          { status: 400 },
+        );
+      }
+      if (start < new Date()) {
+        return NextResponse.json(
+          { success: false, error: "Appointment time cannot be in the past" },
+          { status: 400 },
+        );
+      }
+      const duration = Number(body.duration) || appointment.duration;
+      const available = await Appointment.checkAvailability(
+        appointment.doctor.toString(),
+        start,
+        duration,
+        id,
+      );
+      if (!available) {
+        return NextResponse.json(
+          { success: false, error: "Doctor is not available at this time" },
+          { status: 409 },
+        );
+      }
+      appointment.startTime = start;
+      appointment.endTime = new Date(start.getTime() + duration * 60000);
+      appointment.duration = duration;
+      const day = new Date(start);
+      day.setHours(0, 0, 0, 0);
+      appointment.date = day;
+      changed = true;
+    }
+
+    if (!changed) {
+      return NextResponse.json(
+        { success: false, error: "No supported fields were provided" },
+        { status: 400 },
+      );
+    }
+
+    appointment.updatedBy = new mongoose.Types.ObjectId(userId);
+    await appointment.save();
+
+    return NextResponse.json({
+      success: true,
+      data: appointment,
+      message: "Appointment updated successfully",
+    });
+  } catch (error: any) {
+    console.error("Error updating appointment:", error);
+    return NextResponse.json(
+      { success: false, error: error.message || "Failed to update appointment" },
+      { status: 500 },
+    );
+  }
+}
+
+// DELETE: cancel an appointment without deleting its history
+export async function DELETE(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> },
+) {
+  return PATCH(request, context);
+}
+
 // GET: Get single appointment details with ALL related data
 export async function GET(
   request: NextRequest,

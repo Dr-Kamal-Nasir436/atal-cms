@@ -156,6 +156,12 @@ export default function POSPage() {
 
   const refreshSession = useCallback(async () => {
     if (!accessToken) return;
+    // Cashier reconciliation is restricted for pharmacists. POS still works
+    // without a register session.
+    if (user?.role === "pharmacist") {
+      setCashierSession(null);
+      return;
+    }
     try {
       const res = await fetch("/api/pharmacy/cashier/sessions", {
         headers: authHeaders,
@@ -168,7 +174,7 @@ export default function POSPage() {
     } catch (e) {
       console.error(e);
     }
-  }, [accessToken, authHeaders]);
+  }, [accessToken, authHeaders, user?.role]);
 
   useEffect(() => {
     refreshSession();
@@ -673,11 +679,11 @@ export default function POSPage() {
               <CheckCircle2 className="h-3 w-3" /> Register:{" "}
               {cashierSession.sessionId}
             </Badge>
-          ) : (
+          ) : user?.role !== "pharmacist" ? (
             <Button variant="outline" size="sm" onClick={() => setShowOpenSession(true)}>
               <CreditCard className="h-4 w-4 mr-2" /> Open Register
             </Button>
-          )}
+          ) : null}
           <Button variant="outline" size="sm" onClick={() => { loadHeldSales(); setShowHeldDialog(true); }}>
             <PauseCircle className="h-4 w-4 mr-2" /> Held Sales (F7)
           </Button>

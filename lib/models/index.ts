@@ -17,6 +17,7 @@ export * from "./Expense";
 export * from "./Invoice";
 export * from "./LabTest";
 export * from "./LabTestTemplate";
+export * from "./LabTestMasterCatalog";
 export * from "./LabProduct";
 export * from "./LabProductBatch";
 export * from "./LabStockMovement";

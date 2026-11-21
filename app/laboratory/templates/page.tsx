@@ -100,7 +100,10 @@ interface LabTestTemplate {
   preparationInstructions?: string;
   turnaroundTime: number;
   basePrice: number;
+  currency: "AFN" | null;
   active: boolean;
+  isPanel: boolean;
+  resultType: string;
   parameters: Array<{
     parameterCode: string;
     parameterName: string;
@@ -358,9 +361,9 @@ export default function LabTemplatesPage() {
   };
 
   const formatPrice = (price: number) => {
-    return new Intl.NumberFormat("en-IN", {
+    return new Intl.NumberFormat("en-US", {
       style: "currency",
-      currency: "INR",
+      currency: "AFN",
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
     }).format(price);

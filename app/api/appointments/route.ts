@@ -62,6 +62,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const {
       patientId,
+      newPatient,
       doctorId,
       startTime,
       endTime,
@@ -76,8 +77,76 @@ export async function POST(request: NextRequest) {
       doctorFee,
     } = body;
 
+    let resolvedPatientId = patientId;
+
+    // Fast patient registration directly from the appointment dialog.
+    // The simplified form only needs name, phone, age and sex.
+    if (!resolvedPatientId && newPatient) {
+      const rawName = typeof newPatient.name === "string" ? newPatient.name.trim() : "";
+      const rawPhone =
+        typeof newPatient.phone === "string" ? newPatient.phone.replace(/\D/g, "") : "";
+      const rawAge = Number(newPatient.age);
+      const rawSex = String(newPatient.sex || newPatient.gender || "").toLowerCase();
+      const sex = rawSex === "m" || rawSex === "male" ? "male" : rawSex === "f" || rawSex === "female" ? "female" : rawSex === "other" ? "other" : "";
+
+      if (rawName.length < 2) {
+        return NextResponse.json(
+          { success: false, error: "Patient name must be at least 2 characters" },
+          { status: 400 },
+        );
+      }
+      if (rawPhone.length < 10 || rawPhone.length > 15) {
+        return NextResponse.json(
+          { success: false, error: "A valid phone number (10-15 digits) is required" },
+          { status: 400 },
+        );
+      }
+      if (!Number.isInteger(rawAge) || rawAge < 0 || rawAge > 130) {
+        return NextResponse.json(
+          { success: false, error: "Age must be a whole number between 0 and 130" },
+          { status: 400 },
+        );
+      }
+      if (!sex) {
+        return NextResponse.json(
+          { success: false, error: "Sex must be male or female" },
+          { status: 400 },
+        );
+      }
+
+      const existingPatient = await Patient.findOne({ phone: rawPhone });
+      if (existingPatient) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "A patient with this phone number already exists",
+            data: {
+              id: existingPatient._id.toString(),
+              _id: existingPatient._id.toString(),
+              name: existingPatient.name,
+              phone: existingPatient.phone,
+              patientId: existingPatient.patientId,
+            },
+          },
+          { status: 409 },
+        );
+      }
+
+      const birthYear = new Date().getFullYear() - rawAge;
+      const createdPatient = await Patient.create({
+        name: rawName,
+        phone: rawPhone,
+        gender: sex,
+        dateOfBirth: new Date(birthYear, 0, 1),
+        active: true,
+        createdBy: new mongoose.Types.ObjectId(userId),
+      });
+
+      resolvedPatientId = createdPatient._id.toString();
+    }
+
     // Validation
-    if (!patientId || !doctorId || !startTime || !reason) {
+    if (!resolvedPatientId || !doctorId || !startTime || !reason) {
       return NextResponse.json(
         {
           success: false,
@@ -89,7 +158,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Check if patient exists
-    const patient = await Patient.findById(patientId);
+    const patient = await Patient.findById(resolvedPatientId);
     if (!patient) {
       return NextResponse.json(
         { success: false, error: "Patient not found" },
@@ -217,13 +286,16 @@ export async function POST(request: NextRequest) {
     }
 
     // Create appointment
+    const appointmentDay = new Date(appointmentStartTime);
+    appointmentDay.setHours(0, 0, 0, 0);
+
     const appointmentData = {
       appointmentId,
-      patient: new mongoose.Types.ObjectId(patientId),
+      patient: new mongoose.Types.ObjectId(resolvedPatientId),
       doctor: new mongoose.Types.ObjectId(doctorId),
       department: doctor.department,
       appointmentType: appointmentType || "consultation",
-      date: new Date(appointmentStartTime.setHours(0, 0, 0, 0)),
+      date: appointmentDay,
       startTime: appointmentStartTime,
       endTime: appointmentEndTime,
       duration,

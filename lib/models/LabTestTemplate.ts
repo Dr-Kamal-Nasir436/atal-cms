@@ -13,18 +13,35 @@ export interface ILabTestTemplate extends mongoose.Document {
   fastingRequired: boolean;
   preparationInstructions?: string;
   turnaroundTime: number; // in hours
+  turnaroundTimeAsListed?: string; // original source text (e.g. "4 days")
   basePrice: number;
+  currency: "AFN" | null; // billing currency; null = not confirmed, never auto-assigned
   active: boolean;
-  parameters: Array<{
-    parameterCode: string;
-    parameterName: string;
-    unit?: string;
-    normalRange: string;
-    group?: string;
-    criticalLow?: number;
-    criticalHigh?: number;
-    methodology?: string;
+  isPanel: boolean; // true when the template is a grouped panel
+  panelComponents: Array<{
+    masterCatalogTest: mongoose.Types.ObjectId; // ref to LabTestMasterCatalog
+    testName: string; // denormalized component name
   }>;
+  masterCatalogTestCode?: string; // link to shared master catalog test_code
+  // Clinician guidance (shown separately)
+  doctorCommentTemplate?: string; // for the referring doctor
+  labTechnicianNoteTemplate?: string; // for the laboratory technician
+  // Result handling
+  resultType:
+    | "numeric"
+    | "qualitative"
+    | "positive_negative"
+    | "microscopic"
+    | "configure_per_test";
+  unit?: string;
+  referenceRange?: string;
+  // Source traceability
+  sourceSequence?: number;
+  sourceFile?: string;
+  sourcePage?: number;
+  printedSerialNumber?: number;
+  // Tenant isolation
+  tenantId: string;
   createdBy: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -102,49 +119,87 @@ const labTestTemplateSchema = new Schema<ILabTestTemplate>(
       min: 1,
       max: 720, // 30 days in hours
     },
+    turnaroundTimeAsListed: {
+      type: String,
+      trim: true,
+    },
     basePrice: {
       type: Number,
       required: true,
       min: 0,
     },
+    currency: {
+      type: String,
+      enum: ["AFN", null],
+      default: null,
+    },
     active: {
       type: Boolean,
       default: true,
     },
-    parameters: [
+    isPanel: {
+      type: Boolean,
+      default: false,
+    },
+    panelComponents: [
       {
-        parameterCode: {
-          type: String,
-          required: true,
-          trim: true,
+        masterCatalogTest: {
+          type: Schema.Types.ObjectId,
+          ref: "LabTestMasterCatalog",
         },
-        parameterName: {
-          type: String,
-          required: true,
-          trim: true,
-        },
-        unit: {
-          type: String,
-        },
-        normalRange: {
-          type: String,
-          required: true,
-        },
-        group: {
-          type: String,
-          trim: true,
-        },
-        criticalLow: {
-          type: Number,
-        },
-        criticalHigh: {
-          type: Number,
-        },
-        methodology: {
-          type: String,
-        },
+        testName: { type: String, trim: true },
       },
     ],
+    masterCatalogTestCode: {
+      type: String,
+      trim: true,
+    },
+    doctorCommentTemplate: {
+      type: String,
+      trim: true,
+    },
+    labTechnicianNoteTemplate: {
+      type: String,
+      trim: true,
+    },
+    resultType: {
+      type: String,
+      enum: [
+        "numeric",
+        "qualitative",
+        "positive_negative",
+        "microscopic",
+        "configure_per_test",
+      ],
+      default: "configure_per_test",
+    },
+    unit: {
+      type: String,
+      trim: true,
+    },
+    referenceRange: {
+      type: String,
+      trim: true,
+    },
+    sourceSequence: {
+      type: Number,
+    },
+    sourceFile: {
+      type: String,
+      trim: true,
+    },
+    sourcePage: {
+      type: Number,
+    },
+    printedSerialNumber: {
+      type: Number,
+    },
+    tenantId: {
+      type: String,
+      required: true,
+      default: "default",
+      trim: true,
+    },
     createdBy: {
       type: Schema.Types.ObjectId,
       ref: "User",
@@ -162,6 +217,15 @@ labTestTemplateSchema.index({ category: 1 });
 labTestTemplateSchema.index({ active: 1 });
 labTestTemplateSchema.index({ basePrice: 1 });
 labTestTemplateSchema.index({ createdAt: -1 });
+labTestTemplateSchema.index({ currency: 1 });
+labTestTemplateSchema.index({ isPanel: 1 });
+labTestTemplateSchema.index({ masterCatalogTestCode: 1 });
+labTestTemplateSchema.index({ tenantId: 1 });
+labTestTemplateSchema.index({ tenantId: 1, category: 1 });
+labTestTemplateSchema.index({ tenantId: 1, active: 1 });
+labTestTemplateSchema.index({ tenantId: 1, testName: 1 });
+// Text index for fast search
+labTestTemplateSchema.index({ testName: "text", testCode: "text" });
 
 export const LabTestTemplate =
   models.LabTestTemplate ||

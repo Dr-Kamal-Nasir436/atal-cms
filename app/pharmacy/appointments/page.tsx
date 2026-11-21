@@ -37,7 +37,7 @@ import {
   Loader2,
   ChevronLeft,
   ChevronRight,
-  Today,
+  Sun,
   Filter,
   Eye,
   AlertCircle,
@@ -101,28 +101,6 @@ interface TimeSlot {
   autoNumber: string;
 }
 
-const APPOINTMENT_STATUS_COLORS: Record<string, string> = {
-  scheduled: "bg-blue-100 text-blue-800",
-  confirmed: "bg-green-100 text-green-800",
-  "checked-in": "bg-yellow-100 text-yellow-800",
-  "in-progress": "bg-purple-100 text-purple-800",
-  completed: "bg-gray-100 text-gray-800",
-  cancelled: "bg-red-100 text-red-800",
-  "no-show": "bg-orange-100 text-orange-800",
-  rescheduled: "bg-indigo-100 text-indigo-800",
-};
-
-const APPOINTMENT_STATUS_LABELS: Record<string, string> = {
-  scheduled: "Scheduled",
-  confirmed: "Confirmed",
-  "checked-in": "Checked In",
-  "in-progress": "In Consultation",
-  completed: "Completed",
-  cancelled: "Cancelled",
-  "no-show": "No Show",
-  rescheduled: "Rescheduled",
-};
-
 const PRIORITY_COLORS: Record<string, string> = {
   low: "bg-gray-100 text-gray-800",
   medium: "bg-blue-100 text-blue-800",
@@ -157,7 +135,8 @@ export default function PharmacyAppointments() {
     patientId: "",
     newPatientName: "",
     newPatientPhone: "",
-    newPatientEmail: "",
+    newPatientAge: "30",
+    newPatientSex: "male",
     doctorId: "",
     appointmentDate: format(new Date(), "yyyy-MM-dd"),
     appointmentTime: "",
@@ -191,7 +170,7 @@ export default function PharmacyAppointments() {
 
   const loadDoctors = async () => {
     try {
-      const res = await fetch("/api/users?role=doctor&active=true", { headers: authHeaders });
+      const res = await fetch("/api/doctors?active=true", { headers: authHeaders });
       const data = await res.json();
       if (data.success) {
         setDoctors(data.data.map((d: any) => ({
@@ -286,7 +265,8 @@ export default function PharmacyAppointments() {
         newPatient: !formData.useExistingPatient ? {
           name: formData.newPatientName,
           phone: formData.newPatientPhone,
-          email: formData.newPatientEmail,
+          age: Number(formData.newPatientAge),
+          sex: formData.newPatientSex,
         } : undefined,
         doctorId: formData.doctorId,
         startTime: startTime.toISOString(),
@@ -312,6 +292,18 @@ export default function PharmacyAppointments() {
         resetForm();
         loadAppointments();
       } else {
+        if (res.status === 409 && data.data?._id) {
+          setFormData((prev) => ({
+            ...prev,
+            useExistingPatient: true,
+            patientId: data.data._id,
+          }));
+          setPatients((prev) =>
+            prev.some((p) => p._id === data.data._id)
+              ? prev
+              : [data.data, ...prev],
+          );
+        }
         toast.error(data.error || "Failed to create appointment");
       }
     } catch (e) {
@@ -345,8 +337,7 @@ export default function PharmacyAppointments() {
     }
   };
 
-  const handleRescheduleAppointment = async () => {
-    if (!selectedAppointment || !rescheduleDate || !rescheduleTime) return;
+  const handleRescheduleAppointment = async () => {    if (!selectedAppointment || !rescheduleDate || !rescheduleTime) return;
 
     try {
       const newStartTime = new Date(`${rescheduleDate}T${rescheduleTime}`);
@@ -374,6 +365,25 @@ export default function PharmacyAppointments() {
     }
   };
 
+  const handleStatusChange = async (appointment: Appointment, status: string) => {
+    try {
+      const res = await fetch(`/api/appointments/${appointment._id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        body: JSON.stringify({ action: "status", status }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success("Appointment status updated");
+        loadAppointments();
+      } else {
+        toast.error(data.error || "Failed to update status");
+      }
+    } catch (e) {
+      toast.error("Failed to update status");
+    }
+  };
+
   const openCreateDialog = () => {
     resetForm();
     setShowCreateDialog(true);
@@ -397,7 +407,8 @@ export default function PharmacyAppointments() {
       patientId: "",
       newPatientName: "",
       newPatientPhone: "",
-      newPatientEmail: "",
+      newPatientAge: "30",
+      newPatientSex: "male",
       doctorId: "",
       appointmentDate: format(new Date(), "yyyy-MM-dd"),
       appointmentTime: "",
@@ -421,12 +432,6 @@ export default function PharmacyAppointments() {
   const goToToday = () => {
     setSelectedDate(new Date());
   };
-
-  const getStatusBadge = (status: string) => (
-    <Badge className={APPOINTMENT_STATUS_COLORS[status] || "bg-gray-100 text-gray-800"} variant="outline">
-      {APPOINTMENT_STATUS_LABELS[status] || status}
-    </Badge>
-  );
 
   const getPriorityBadge = (priority: string) => (
     <Badge className={PRIORITY_COLORS[priority] || "bg-gray-100 text-gray-800"} variant="outline">
@@ -456,7 +461,7 @@ export default function PharmacyAppointments() {
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <Button variant="outline" onClick={goToToday} size="sm">
-            <Today className="h-4 w-4 mr-2" /> Today
+            <Sun className="h-4 w-4 mr-2" /> Today
           </Button>
           <Button onClick={openCreateDialog} disabled={creating}>
             <Plus className="h-4 w-4 mr-2" /> New Appointment
@@ -588,9 +593,25 @@ export default function PharmacyAppointments() {
                       <TableCell className="capitalize">{apt.appointmentType}</TableCell>
                       <TableCell className="max-w-xs truncate">{apt.reason}</TableCell>
                       <TableCell>{getPriorityBadge(apt.priority)}</TableCell>
-                      <TableCell>{getStatusBadge(apt.status)}</TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
+                          <Select
+                            value={apt.status}
+                            onValueChange={(value) => handleStatusChange(apt, value)}
+                          >
+                            <SelectTrigger className="h-8 w-[130px]">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="scheduled">Scheduled</SelectItem>
+                              <SelectItem value="confirmed">Confirmed</SelectItem>
+                              <SelectItem value="checked-in">Waiting</SelectItem>
+                              <SelectItem value="in-progress">In Consultation</SelectItem>
+                              <SelectItem value="completed">Completed</SelectItem>
+                              <SelectItem value="no-show">No Show</SelectItem>
+                              <SelectItem value="cancelled">Cancelled</SelectItem>
+                            </SelectContent>
+                          </Select>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -697,14 +718,31 @@ export default function PharmacyAppointments() {
                       placeholder="Phone number"
                     />
                   </div>
-                  <div className="space-y-2 md:col-span-2">
-                    <Label>Email</Label>
+                  <div className="space-y-2">
+                    <Label>Age *</Label>
                     <Input
-                      type="email"
-                      value={formData.newPatientEmail}
-                      onChange={(e) => setFormData(prev => ({ ...prev, newPatientEmail: e.target.value }))}
-                      placeholder="Email (optional)"
+                      type="number"
+                      min={0}
+                      max={130}
+                      value={formData.newPatientAge}
+                      onChange={(e) => setFormData(prev => ({ ...prev, newPatientAge: e.target.value }))}
+                      placeholder="Age"
                     />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Sex *</Label>
+                    <Select
+                      value={formData.newPatientSex}
+                      onValueChange={(v) => setFormData(prev => ({ ...prev, newPatientSex: v }))}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="male">Male</SelectItem>
+                        <SelectItem value="female">Female</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                 </div>
               )}

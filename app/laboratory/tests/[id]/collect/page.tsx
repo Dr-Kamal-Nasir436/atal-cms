@@ -728,7 +728,7 @@ export default function CollectSamplePage() {
                 collection.
                 {canSeePrices(user?.role) && test.charges.due > 0 && (
                   <span className="block mt-1 font-medium">
-                    Payment due: ₹{test.charges.due}
+                    Payment due: AFN {test.charges.due.toLocaleString("en-US")}
                   </span>
                 )}
               </AlertDescription>
@@ -967,7 +967,7 @@ export default function CollectSamplePage() {
                                       variant="secondary"
                                       className="text-xs"
                                     >
-                                      ₹{foundTest.price}
+                                      AFN {foundTest.price.toLocaleString("en-US")}
                                     </Badge>
                                   </div>
                                 </button>
@@ -1349,7 +1349,7 @@ export default function CollectSamplePage() {
                   <div>
                     <p className="text-sm text-muted-foreground">Paid Amount</p>
                     <p className="font-medium text-green-600 dark:text-green-400">
-                      ₹{test.charges.paid}
+                      AFN {test.charges.paid.toLocaleString("en-US")}
                     </p>
                   </div>
                   {test.charges.due > 0 && (
@@ -1358,7 +1358,7 @@ export default function CollectSamplePage() {
                         Due Amount
                       </p>
                       <p className="font-medium text-red-600 dark:text-red-400">
-                        ₹{test.charges.due}
+                        AFN {test.charges.due.toLocaleString("en-US")}
                       </p>
                     </div>
                   )}

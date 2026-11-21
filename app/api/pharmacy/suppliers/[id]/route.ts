@@ -1,6 +1,7 @@
 // app/api/pharmacy/suppliers/[id]/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
+import { Medicine } from "@/lib/models/Medicine";
 import { Supplier } from "@/lib/models/Supplier";
 import { PurchaseOrder } from "@/lib/models/PurchaseOrder";
 import { MedicineStock } from "@/lib/models/MedicineStock";

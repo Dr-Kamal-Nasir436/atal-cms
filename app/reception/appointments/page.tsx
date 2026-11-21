@@ -35,6 +35,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -146,9 +147,6 @@ export default function AppointmentsPage() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeSearch, setActiveSearch] = useState("");
-  const [selectedDate, setSelectedDate] = useState<Date | undefined>(
-    new Date(),
-  );
   const [selectedStatus, setSelectedStatus] = useState("all");
   const [selectedDoctor, setSelectedDoctor] = useState("all");
   const [page, setPage] = useState(1);
@@ -158,6 +156,11 @@ export default function AppointmentsPage() {
     useState<Appointment | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [markedSet, setMarkedSet] = useState<Set<string>>(new Set());
+  const [specificDate, setSpecificDate] = useState("");
+  const [rescheduleDialogOpen, setRescheduleDialogOpen] = useState(false);
+  const [rescheduleDate, setRescheduleDate] = useState("");
+  const [rescheduleTime, setRescheduleTime] = useState("");
+  const [rescheduling, setRescheduling] = useState(false);
 
   // Add time range filter state
   const [timeRange, setTimeRange] = useState<TimeRange>({
@@ -186,7 +189,7 @@ export default function AppointmentsPage() {
   useEffect(() => {
     fetchAppointments();
     fetchDoctors();
-  }, [page, timeRange, selectedStatus, selectedDoctor, activeSearch]);
+  }, [page, timeRange, selectedStatus, selectedDoctor, activeSearch, specificDate]);
 
   const fetchMarked = useCallback(async () => {
     try {
@@ -265,7 +268,7 @@ export default function AppointmentsPage() {
   // Reset page to 1 when filters change (except page itself)
   useEffect(() => {
     setPage(1);
-  }, [timeRange, selectedStatus, selectedDoctor, activeSearch]);
+  }, [timeRange, selectedStatus, selectedDoctor, activeSearch, specificDate]);
 
   const updateTimeRange = (range: string) => {
     const today = new Date();
@@ -282,7 +285,6 @@ export default function AppointmentsPage() {
           startDate,
           endDate,
         });
-        setSelectedDate(today);
         break;
       case "tomorrow":
         startDate = addDays(today, 1);
@@ -293,7 +295,6 @@ export default function AppointmentsPage() {
           startDate,
           endDate,
         });
-        setSelectedDate(startDate);
         break;
       case "this-week":
         startDate = startOfWeek(today, { weekStartsOn: 1 }); // Monday
@@ -304,7 +305,6 @@ export default function AppointmentsPage() {
           startDate,
           endDate,
         });
-        setSelectedDate(today);
         break;
       case "next-week":
         startDate = startOfWeek(addDays(today, 7), { weekStartsOn: 1 });
@@ -315,7 +315,6 @@ export default function AppointmentsPage() {
           startDate,
           endDate,
         });
-        setSelectedDate(startDate);
         break;
       case "this-month":
         startDate = startOfMonth(today);
@@ -326,7 +325,6 @@ export default function AppointmentsPage() {
           startDate,
           endDate,
         });
-        setSelectedDate(today);
         break;
       case "next-month":
         startDate = startOfMonth(addDays(today, 31));
@@ -337,7 +335,6 @@ export default function AppointmentsPage() {
           startDate,
           endDate,
         });
-        setSelectedDate(startDate);
         break;
       case "all":
         setTimeRange({
@@ -346,7 +343,6 @@ export default function AppointmentsPage() {
           startDate: new Date(0), // Beginning of time
           endDate: new Date(8640000000000000), // Far future
         });
-        setSelectedDate(undefined);
         break;
       default:
         break;
@@ -363,12 +359,11 @@ export default function AppointmentsPage() {
       });
 
       // Only add date range if not "all" time
-      if (timeRange.value !== "all") {
-        params.set(
-          "startDate",
-          timeRange.startDate.toISOString().split("T")[0],
-        );
-        params.set("endDate", timeRange.endDate.toISOString().split("T")[0]);
+      if (specificDate) {
+        params.set("date", specificDate);
+      } else if (timeRange.value !== "all") {
+        params.set("startDate", format(timeRange.startDate, "yyyy-MM-dd"));
+        params.set("endDate", format(timeRange.endDate, "yyyy-MM-dd"));
       }
 
       if (selectedStatus !== "all") {
@@ -406,7 +401,7 @@ export default function AppointmentsPage() {
 
   const fetchDoctors = async () => {
     try {
-      const response = await fetch("/api/users?role=doctor&active=true", {
+      const response = await fetch("/api/doctors?active=true", {
         headers: {
           "Content-Type": "application/json",
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
@@ -496,6 +491,107 @@ export default function AppointmentsPage() {
     } catch (error) {
       console.error("Error cancelling appointment:", error);
     }
+  };
+
+  const handleRescheduleAppointment = async () => {
+    if (!selectedAppointment || !rescheduleDate || !rescheduleTime) {
+      toast.error("Select a new date and time");
+      return;
+    }
+
+    try {
+      setRescheduling(true);
+      const newStartTime = new Date(`${rescheduleDate}T${rescheduleTime}`);
+      const response = await fetch(
+        `/api/appointments/${selectedAppointment._id}`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+          },
+          body: JSON.stringify({
+            action: "reschedule",
+            newStartTime: newStartTime.toISOString(),
+          }),
+        },
+      );
+
+      const data = await response.json();
+      if (data.success) {
+        toast.success("Appointment rescheduled");
+        setRescheduleDialogOpen(false);
+        setSelectedAppointment(null);
+        fetchAppointments();
+      } else {
+        toast.error(data.error || "Failed to reschedule appointment");
+      }
+    } catch (error) {
+      toast.error("Failed to reschedule appointment");
+    } finally {
+      setRescheduling(false);
+    }
+  };
+
+  const handleStatusChange = async (appointment: Appointment, status: string) => {
+    try {
+      const response = await fetch(`/api/appointments/${appointment._id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({ action: "status", status }),
+      });
+      const data = await response.json();
+      if (data.success) {
+        toast.success("Appointment status updated");
+        fetchAppointments();
+      } else {
+        toast.error(data.error || "Failed to update status");
+      }
+    } catch (error) {
+      toast.error("Failed to update status");
+    }
+  };
+
+  const exportAppointments = () => {
+    const rows = [
+      [
+        "Appointment ID",
+        "Patient",
+        "Phone",
+        "Doctor",
+        "Date",
+        "Time",
+        "Status",
+        "Reason",
+      ],
+      ...filteredAppointments.map((a) => [
+        a.appointmentId,
+        a.patient?.name || "",
+        a.patient?.phone || "",
+        a.doctor?.name ? `Dr. ${a.doctor.name}` : "",
+        a.startTime ? format(parseISO(a.startTime), "yyyy-MM-dd") : "",
+        a.startTime ? format(parseISO(a.startTime), "HH:mm") : "",
+        a.status,
+        a.reason,
+      ]),
+    ];
+    const csv = rows
+      .map((row) =>
+        row
+          .map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`)
+          .join(","),
+      )
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `appointments-${format(new Date(), "yyyy-MM-dd")}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   const getStatusBadge = (status: string) => {
@@ -857,12 +953,11 @@ export default function AppointmentsPage() {
                 <CalendarIcon className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
                 <Input
                   type="date"
-                  value={selectedDate?.toISOString().split("T")[0]}
-                  onChange={(e) =>
-                    setSelectedDate(
-                      e.target.value ? new Date(e.target.value) : undefined,
-                    )
-                  }
+                  value={specificDate}
+                  onChange={(e) => {
+                    setSpecificDate(e.target.value);
+                    setPage(1);
+                  }}
                   className="pl-9"
                 />
               </div>
@@ -878,8 +973,10 @@ export default function AppointmentsPage() {
                   <SelectItem value="all">All Status</SelectItem>
                   <SelectItem value="scheduled">Scheduled</SelectItem>
                   <SelectItem value="confirmed">Confirmed</SelectItem>
-                  <SelectItem value="checked-in">Checked In</SelectItem>
+                  <SelectItem value="checked-in">Waiting / Checked In</SelectItem>
+                  <SelectItem value="in-progress">In Consultation</SelectItem>
                   <SelectItem value="completed">Completed</SelectItem>
+                  <SelectItem value="no-show">No Show</SelectItem>
                   <SelectItem value="cancelled">Cancelled</SelectItem>
                 </SelectContent>
               </Select>
@@ -920,10 +1017,8 @@ export default function AppointmentsPage() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  // Export functionality can be added here
-                  console.log("Export clicked");
-                }}
+                onClick={exportAppointments}
+                disabled={filteredAppointments.length === 0}
               >
                 <Download className="h-4 w-4 mr-2" />
                 Export
@@ -971,6 +1066,7 @@ export default function AppointmentsPage() {
                             setActiveSearch("");
                             setSelectedStatus("all");
                             setSelectedDoctor("all");
+                            setSpecificDate("");
                             setPage(1);
                           }}
                         >
@@ -1021,7 +1117,8 @@ export default function AppointmentsPage() {
                             {format(parseISO(appointment.date), "MMM d, yyyy")}
                           </p>
                           <p className="text-sm text-gray-500">
-                            {appointment.startTime} - {appointment.endTime}
+                            {format(parseISO(appointment.startTime), "h:mm a")} -{" "}
+                            {format(parseISO(appointment.endTime), "h:mm a")}
                           </p>
                         </div>
                       </TableCell>
@@ -1093,6 +1190,59 @@ export default function AppointmentsPage() {
                                 Check Out
                               </DropdownMenuItem>
                             )}
+                            {appointment.status === "checked-in" && (
+                              <DropdownMenuItem
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleStatusChange(appointment, "in-progress");
+                                }}
+                              >
+                                <Clock className="h-4 w-4 mr-2" />
+                                Start Consultation
+                              </DropdownMenuItem>
+                            )}
+                            {appointment.status === "in-progress" && (
+                              <DropdownMenuItem
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleStatusChange(appointment, "completed");
+                                }}
+                              >
+                                <CheckCircle className="h-4 w-4 mr-2" />
+                                Complete Consultation
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedAppointment(appointment);
+                                setRescheduleDate(
+                                  format(new Date(appointment.startTime), "yyyy-MM-dd"),
+                                );
+                                setRescheduleTime(
+                                  format(new Date(appointment.startTime), "HH:mm"),
+                                );
+                                setRescheduleDialogOpen(true);
+                              }}
+                              disabled={["completed", "cancelled", "no-show"].includes(
+                                appointment.status,
+                              )}
+                            >
+                              <CalendarRange className="h-4 w-4 mr-2" />
+                              Reschedule
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleStatusChange(appointment, "no-show");
+                              }}
+                              disabled={["completed", "cancelled", "no-show"].includes(
+                                appointment.status,
+                              )}
+                            >
+                              <XCircle className="h-4 w-4 mr-2" />
+                              Mark No Show
+                            </DropdownMenuItem>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem
                               onClick={(e) => {
@@ -1195,8 +1345,8 @@ export default function AppointmentsPage() {
                   <div>
                     <p className="text-gray-500">Time</p>
                     <p className="font-medium">
-                      {selectedAppointment.startTime} -{" "}
-                      {selectedAppointment.endTime}
+                      {format(parseISO(selectedAppointment.startTime), "h:mm a")} -{" "}
+                      {format(parseISO(selectedAppointment.endTime), "h:mm a")}
                     </p>
                   </div>
                   <div className="col-span-2">
@@ -1218,6 +1368,58 @@ export default function AppointmentsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Reschedule Dialog */}
+      <Dialog open={rescheduleDialogOpen} onOpenChange={setRescheduleDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Reschedule Appointment</DialogTitle>
+            <DialogDescription>
+              Choose a new date and time. The doctor's availability is checked
+              again before saving.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>New Date</Label>
+              <Input
+                type="date"
+                min={format(new Date(), "yyyy-MM-dd")}
+                value={rescheduleDate}
+                onChange={(e) => setRescheduleDate(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>New Time</Label>
+              <Input
+                type="time"
+                value={rescheduleTime}
+                onChange={(e) => setRescheduleTime(e.target.value)}
+              />
+            </div>
+            {selectedAppointment && (
+              <p className="text-sm text-muted-foreground">
+                Patient: {selectedAppointment.patient.name} · Doctor:{" "}
+                {selectedAppointment.doctor?.name
+                  ? `Dr. ${selectedAppointment.doctor.name}`
+                  : "Not assigned"}
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setRescheduleDialogOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button onClick={handleRescheduleAppointment} disabled={rescheduling}>
+              {rescheduling && <RefreshCw className="h-4 w-4 mr-2 animate-spin" />}
+              Save New Time
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
