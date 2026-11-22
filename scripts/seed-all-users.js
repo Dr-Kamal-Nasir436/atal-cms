@@ -9,6 +9,7 @@ const bcrypt = require("bcryptjs");
 
 const USERS = [
   { role: "admin",          name: "System Administrator", email: "admin@atalclinic.com",          phone: "+93700000001", department: "Administration", designation: "Administrator",    employeeId: "ADM0001", password: "Atal@Admin1" },
+  { role: "admin",          name: "Clinic Admin",         email: "admin@atal.com",                  phone: "+93700000100", department: "Administration", designation: "Clinic Administrator", employeeId: "ADM0100", password: "Admin@123" },
   { role: "staff",          name: "Staff User",           email: "staff@atalclinic.com",          phone: "+93700000002", department: "Administration", designation: "Clerk",            employeeId: "STF0001", password: "Atal@Staff1" },
   { role: "doctor",         name: "Doctor User",          email: "doctor@atalclinic.com",         phone: "+93700000003", department: "OPD",            designation: "Senior Doctor",    employeeId: "DOC0001", password: "Atal@Doctor1", specialization: "General Medicine" },
   { role: "nurse",          name: "Nurse User",           email: "nurse@atalclinic.com",          phone: "+93700000004", department: "General Ward",   designation: "Staff Nurse",      employeeId: "NUR0001", password: "Atal@Nurse1" },

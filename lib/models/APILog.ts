@@ -25,6 +25,7 @@ const APILogSchema = new Schema<IAPILog>({
       "validation_error",
       "authentication",
       "authorization",
+      "admin_action",
     ],
   },
   metadata: {

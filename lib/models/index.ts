@@ -1,6 +1,7 @@
 // lib/models/index.ts
 // Import all models to ensure they are registered with Mongoose
 
+export * from "./AdminApprovalRequest";
 export * from "./Admission";
 export * from "./APILog";
 export * from "./Appointment";

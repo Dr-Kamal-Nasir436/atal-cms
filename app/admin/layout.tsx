@@ -12,6 +12,8 @@ import {
   Menu,
   DollarSign,
   Receipt,
+  UserPlus,
+  Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeProvider } from "@/providers/ThemeProvider";
@@ -47,6 +49,7 @@ const navLinks = [
   { href: "/admin/expenses", label: "Expenses", icon: Receipt },
   { href: "/admin/doctors", label: "Doctors", icon: Users },
   { href: "/admin/users", label: "Users", icon: UserCog },
+  { href: "/admin/users/approval", label: "Admin Approval", icon: UserPlus },
   { href: "/admin/discounts", label: "Discounts", icon: Percent },
 ];
 
