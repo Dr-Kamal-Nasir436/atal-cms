@@ -44,6 +44,8 @@ export interface IUser extends mongoose.Document {
   permissions: string[];
   refreshTokens?: string[]; // Add refresh tokens for JWT
   markedOnlyAccess?: boolean;
+  passwordResetToken?: string;
+  passwordResetExpires?: Date;
   // ---- HR / Payroll fields (optional, backward compatible) ----
   employmentType?: "full_time" | "part_time" | "contract" | "temporary";
   contractStart?: Date;
@@ -218,6 +220,12 @@ const userSchema = new Schema<IUser>(
     markedOnlyAccess: {
       type: Boolean,
       default: false,
+    },
+    passwordResetToken: {
+      type: String,
+    },
+    passwordResetExpires: {
+      type: Date,
     },
   },
   {
