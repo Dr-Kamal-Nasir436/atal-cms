@@ -2,16 +2,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import jwt, { JwtPayload } from "jsonwebtoken";
 import { cookies } from "next/headers";
+import { requireJwtSecret } from "@/lib/env";
 
 export async function GET(req: NextRequest) {
-  if (!process.env.JWT_SECRET) {
-    return NextResponse.json(
-      { error: "Server configuration error" },
-      { status: 500 }
-    );
-  }
-
   try {
+    const JWT_SECRET = requireJwtSecret();
     const cookieStore = await cookies();
     const accessToken = cookieStore.get("accessToken")?.value;
 
@@ -24,7 +19,7 @@ export async function GET(req: NextRequest) {
 
     let decoded: JwtPayload;
     try {
-      decoded = jwt.verify(accessToken, process.env.JWT_SECRET) as JwtPayload;
+      decoded = jwt.verify(accessToken, JWT_SECRET) as JwtPayload;
     } catch (error) {
       return NextResponse.json(
         { isAdmin: false, error: "Invalid token" },
@@ -48,7 +43,16 @@ export async function GET(req: NextRequest) {
         email: decoded.email,
       },
     });
-  } catch (error) {
+  } catch (error: any) {
+    // Handle missing JWT_SECRET specifically
+    if (error?.message?.includes("JWT_SECRET")) {
+      console.error("[auth] Check admin failed: JWT_SECRET is not configured");
+      return NextResponse.json(
+        { isAdmin: false, error: "Authentication configuration error. Please contact administrator." },
+        { status: 503 }
+      );
+    }
+
     console.error("Error checking admin status:", error);
     return NextResponse.json(
       { isAdmin: false, error: "Internal server error" },

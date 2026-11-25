@@ -5,22 +5,17 @@ import dbConnect from "@/lib/dbConnect";
 import { User } from "@/lib/models/User";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
+import { requireJwtSecret } from "@/lib/env";
 
 // Zod schema for login validation
 const loginSchema = z.object({
-  email: z.string().email("Invalid email address"), // Fixed: should be z.string().email()
+  email: z.string().email("Invalid email address"),
   password: z.string().min(1, "Password is required"),
 });
 
 export async function POST(request: NextRequest) {
-  if (!process.env.JWT_SECRET) {
-    return NextResponse.json(
-      { error: "Server configuration error" },
-      { status: 500 },
-    );
-  }
-
   try {
+    const JWT_SECRET = requireJwtSecret();
     const body = await request.json();
 
     if (process.env.NODE_ENV === "development") {
@@ -189,7 +184,7 @@ export async function POST(request: NextRequest) {
         employeeId: user.employeeId,
         name: user.name,
       },
-      process.env.JWT_SECRET,
+      JWT_SECRET,
       { expiresIn: "24h" },
     );
 
@@ -198,7 +193,7 @@ export async function POST(request: NextRequest) {
         id: user._id,
         type: "refresh",
       },
-      process.env.JWT_SECRET,
+      JWT_SECRET,
       { expiresIn: "7d" },
     );
 
@@ -258,7 +253,16 @@ export async function POST(request: NextRequest) {
     });
 
     return response;
-  } catch (error) {
+  } catch (error: any) {
+    // Handle missing JWT_SECRET specifically - this is a configuration error, not an internal server error
+    if (error?.message?.includes("JWT_SECRET")) {
+      console.error("[auth] Login failed: JWT_SECRET is not configured");
+      return NextResponse.json(
+        { error: "Authentication configuration error. Please contact administrator." },
+        { status: 503 },
+      );
+    }
+
     if (process.env.NODE_ENV === "development") {
       console.error("Login error:", error);
     }

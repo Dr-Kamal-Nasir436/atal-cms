@@ -4,6 +4,7 @@ import dbConnect from "@/lib/dbConnect";
 import { User } from "@/lib/models/User";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
+import { requireJwtSecret } from "@/lib/env";
 
 // Zod schema for registration validation
 const passwordSchema = z
@@ -29,14 +30,8 @@ const registerSchema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  if (!process.env.JWT_SECRET) {
-    return NextResponse.json(
-      { error: "Server configuration error" },
-      { status: 500 }
-    );
-  }
-
   try {
+    const JWT_SECRET = requireJwtSecret();
     const body = await request.json();
     
     // Validate input
@@ -131,7 +126,7 @@ export async function POST(request: NextRequest) {
         email: user.email,
         employeeId: user.employeeId,
       },
-      process.env.JWT_SECRET,
+      JWT_SECRET,
       { expiresIn: "15m" }
     );
 
@@ -140,7 +135,7 @@ export async function POST(request: NextRequest) {
         id: user._id,
         type: "refresh",
       },
-      process.env.JWT_SECRET,
+      JWT_SECRET,
       { expiresIn: "7d" }
     );
 
@@ -189,6 +184,15 @@ export async function POST(request: NextRequest) {
 
     return response;
   } catch (error: any) {
+    // Handle missing JWT_SECRET specifically
+    if (error?.message?.includes("JWT_SECRET")) {
+      console.error("[auth] Registration failed: JWT_SECRET is not configured");
+      return NextResponse.json(
+        { error: "Authentication configuration error. Please contact administrator." },
+        { status: 503 },
+      );
+    }
+
     console.error("Registration error:", error);
     
     // Handle MongoDB duplicate key errors

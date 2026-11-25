@@ -5,11 +5,12 @@ import { User } from "@/lib/models/User";
 import { jwtVerify } from "jose";
 import * as joseErrors from "jose/errors";
 import jwt from "jsonwebtoken";
+import { requireJwtSecret } from "@/lib/env";
 
 // Helper function to refresh the access token
-async function refreshAccessToken(refreshToken: string, secret: Uint8Array) {
+async function refreshAccessToken(refreshToken: string, secret: string) {
   // Verify refresh token using jsonwebtoken
-  const decoded = jwt.verify(refreshToken, process.env.JWT_SECRET!) as any;
+  const decoded = jwt.verify(refreshToken, secret) as any;
 
   if (decoded.type !== "refresh") {
     throw new Error("Invalid token type");
@@ -37,7 +38,7 @@ async function refreshAccessToken(refreshToken: string, secret: Uint8Array) {
       employeeId: user.employeeId,
       name: user.name,
     },
-    process.env.JWT_SECRET!,
+    secret,
     { expiresIn: "24h" },
   );
 
@@ -46,6 +47,7 @@ async function refreshAccessToken(refreshToken: string, secret: Uint8Array) {
 
 export async function GET(request: NextRequest) {
   try {
+    const JWT_SECRET = requireJwtSecret();
     let accessToken = request.cookies.get("accessToken")?.value;
     let refreshToken = request.cookies.get("refreshToken")?.value;
 
@@ -61,14 +63,14 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Not authenticated" }, { status: 401 });
     }
 
-    await dbConnect();
-    const secret = new TextEncoder().encode(process.env.JWT_SECRET!);
+await dbConnect();
+    const secret = JWT_SECRET;
 
     let payload: any;
 
     try {
       // Verify access token
-      const result = await jwtVerify(accessToken, secret);
+      const result = await jwtVerify(accessToken, new TextEncoder().encode(secret));
       payload = result.payload;
     } catch (jwtError) {
       // If token is expired and we have a refresh token, try to refresh
@@ -166,7 +168,16 @@ export async function GET(request: NextRequest) {
         _id: user._id.toString(),
       },
     });
-  } catch (error) {
+  } catch (error: any) {
+    // Handle missing JWT_SECRET specifically
+    if (error?.message?.includes("JWT_SECRET")) {
+      console.error("[auth] Get user failed: JWT_SECRET is not configured");
+      return NextResponse.json(
+        { error: "Authentication configuration error. Please contact administrator." },
+        { status: 503 },
+      );
+    }
+
     console.error("Get user error:", error);
 
     // ✅ Handle errors from the new errors module

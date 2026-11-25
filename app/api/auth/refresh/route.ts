@@ -3,16 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import { User } from "@/lib/models/User";
 import jwt from "jsonwebtoken";
+import { requireJwtSecret } from "@/lib/env";
 
 export async function POST(request: NextRequest) {
-  if (!process.env.JWT_SECRET) {
-    return NextResponse.json(
-      { error: "Server configuration error" },
-      { status: 500 },
-    );
-  }
-
   try {
+    const JWT_SECRET = requireJwtSecret();
     let refreshToken = request.cookies.get("refreshToken")?.value;
 
     // If no cookie, check Authorization header
@@ -33,7 +28,7 @@ export async function POST(request: NextRequest) {
     await dbConnect();
 
     // Verify refresh token
-    const decoded = jwt.verify(refreshToken, process.env.JWT_SECRET) as any;
+    const decoded = jwt.verify(refreshToken, JWT_SECRET) as any;
 
     if (decoded.type !== "refresh") {
       return NextResponse.json(
@@ -65,7 +60,7 @@ export async function POST(request: NextRequest) {
         employeeId: user.employeeId,
         name: user.name,
       },
-      process.env.JWT_SECRET,
+      JWT_SECRET,
       { expiresIn: "24h" },
     );
 
@@ -89,7 +84,16 @@ export async function POST(request: NextRequest) {
     });
 
     return response;
-  } catch (error) {
+  } catch (error: any) {
+    // Handle missing JWT_SECRET specifically
+    if (error?.message?.includes("JWT_SECRET")) {
+      console.error("[auth] Refresh failed: JWT_SECRET is not configured");
+      return NextResponse.json(
+        { error: "Authentication configuration error. Please contact administrator." },
+        { status: 503 },
+      );
+    }
+
     console.error("Token refresh error:", error);
 
     if (error instanceof jwt.TokenExpiredError) {

@@ -4,14 +4,10 @@ import jwt, { JwtPayload } from "jsonwebtoken";
 import { cookies } from "next/headers";
 import dbConnect from "@/lib/dbConnect";
 import { User } from "@/lib/models/User";
+import { requireJwtSecret } from "@/lib/env";
 
 export async function GET(req: NextRequest) {
-  if (!process.env.JWT_SECRET) {
-    return NextResponse.json(
-      { error: "Server configuration error" },
-      { status: 500 }
-    );
-  }
+  const JWT_SECRET = requireJwtSecret();
 
   try {
     const cookieStore = await cookies();
@@ -23,7 +19,7 @@ export async function GET(req: NextRequest) {
 
     let decoded: JwtPayload;
     try {
-      decoded = jwt.verify(accessToken, process.env.JWT_SECRET) as JwtPayload;
+      decoded = jwt.verify(accessToken, JWT_SECRET) as JwtPayload;
     } catch (error) {
       return NextResponse.json({ error: "Invalid token" }, { status: 401 });
     }
@@ -68,12 +64,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!process.env.JWT_SECRET) {
-    return NextResponse.json(
-      { error: "Server configuration error" },
-      { status: 500 }
-    );
-  }
+  const JWT_SECRET = requireJwtSecret();
 
   try {
     const cookieStore = await cookies();
@@ -85,7 +76,7 @@ export async function POST(req: NextRequest) {
 
     let decoded: JwtPayload;
     try {
-      decoded = jwt.verify(accessToken, process.env.JWT_SECRET) as JwtPayload;
+      decoded = jwt.verify(accessToken, JWT_SECRET) as JwtPayload;
     } catch (error) {
       return NextResponse.json({ error: "Invalid token" }, { status: 401 });
     }

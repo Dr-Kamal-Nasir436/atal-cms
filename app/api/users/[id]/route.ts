@@ -5,17 +5,13 @@ import { cookies } from "next/headers";
 import dbConnect from "@/lib/dbConnect";
 import { User } from "@/lib/models/User";
 import mongoose from "mongoose";
+import { requireJwtSecret } from "@/lib/env";
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!process.env.JWT_SECRET) {
-    return NextResponse.json(
-      { error: "Server configuration error" },
-      { status: 500 }
-    );
-  }
+  const JWT_SECRET = requireJwtSecret();
 
   try {
     const cookieStore = await cookies();
@@ -27,7 +23,7 @@ export async function GET(
 
     let decoded: JwtPayload;
     try {
-      decoded = jwt.verify(accessToken, process.env.JWT_SECRET) as JwtPayload;
+      decoded = jwt.verify(accessToken, JWT_SECRET) as JwtPayload;
     } catch (error) {
       return NextResponse.json({ error: "Invalid token" }, { status: 401 });
     }
@@ -64,12 +60,7 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!process.env.JWT_SECRET) {
-    return NextResponse.json(
-      { error: "Server configuration error" },
-      { status: 500 }
-    );
-  }
+  const JWT_SECRET = requireJwtSecret();
 
   try {
     const cookieStore = await cookies();
@@ -81,7 +72,7 @@ export async function PUT(
 
     let decoded: JwtPayload;
     try {
-      decoded = jwt.verify(accessToken, process.env.JWT_SECRET) as JwtPayload;
+      decoded = jwt.verify(accessToken, JWT_SECRET) as JwtPayload;
     } catch (error) {
       return NextResponse.json({ error: "Invalid token" }, { status: 401 });
     }
@@ -139,12 +130,7 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!process.env.JWT_SECRET) {
-    return NextResponse.json(
-      { error: "Server configuration error" },
-      { status: 500 }
-    );
-  }
+  const JWT_SECRET = requireJwtSecret();
 
   try {
     const cookieStore = await cookies();
@@ -156,7 +142,7 @@ export async function DELETE(
 
     let decoded: JwtPayload;
     try {
-      decoded = jwt.verify(accessToken, process.env.JWT_SECRET) as JwtPayload;
+      decoded = jwt.verify(accessToken, JWT_SECRET) as JwtPayload;
     } catch (error) {
       return NextResponse.json({ error: "Invalid token" }, { status: 401 });
     }
